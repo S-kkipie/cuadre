@@ -106,10 +106,18 @@ fun LoginScreen(
     var sentTo by rememberSaveable { mutableStateOf<String?>(null) }
     var forgotTried by rememberSaveable { mutableStateOf(false) }
     var savedAsked by rememberSaveable { mutableStateOf(false) }
+    // The sheet and the sign-in it triggers: the form must not submit a second sign-in meanwhile.
+    var savedBusy by remember { mutableStateOf(false) }
+    val locked = busy != null || savedBusy
     LaunchedEffect(Unit) {
         if (savedAsked) return@LaunchedEffect
         savedAsked = true
-        error = onSaved() // the system sheet is modal, so no busy state here
+        savedBusy = true
+        try {
+            error = onSaved()
+        } finally {
+            savedBusy = false
+        }
     }
     LaunchedEffect(forgotRun) {
         if (forgotRun == 0) return@LaunchedEffect
@@ -152,7 +160,7 @@ fun LoginScreen(
         val ok = (!signUp || name.isNotBlank()) &&
             Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(email) &&
             password.isNotEmpty() && (!signUp || password.length >= 8)
-        if (ok && busy == null) {
+        if (ok && !locked) {
             focus.clearFocus()
             emailRun++
         }
@@ -179,7 +187,7 @@ fun LoginScreen(
 
         if (googleAvailable) {
             Spacer(Modifier.height(32.dp))
-            GoogleButton(busy = busy == "google", enabled = busy == null) { googleRun++ }
+            GoogleButton(busy = busy == "google", enabled = !locked) { googleRun++ }
             Spacer(Modifier.height(28.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f)) { Hairline() }
@@ -232,7 +240,7 @@ fun LoginScreen(
                     forgotTried = true
                     error = null
                     sentTo = null
-                    if (Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(email) && busy == null) forgotRun++
+                    if (Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(email) && !locked) forgotRun++
                 },
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -264,7 +272,7 @@ fun LoginScreen(
                 else -> "Entrar"
             },
             submit,
-            enabled = busy == null,
+            enabled = !locked,
         )
 
         // The switch reads as a question + answer, so it's clear it changes the form, not submits it.
