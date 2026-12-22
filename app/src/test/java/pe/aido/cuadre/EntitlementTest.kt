@@ -79,6 +79,15 @@ class EntitlementTest {
         assertNull(storage.saved)
     }
 
+    @Test fun `a verify answer for the account that bought is dropped after switching to another`() {
+        val storage = FakeStorage()
+        val state = EntitlementState(storage, ana.email)
+        // PlayBilling captured ana before verify; beto signed in while it ran.
+        state.apply(CuadreApi.Result.Ok(pro), ana, beto, keepPlayBilling = true)
+        assertEquals(Entitlement.FREE, state.current.value)
+        assertNull(storage.saved)
+    }
+
     @Test fun `a cache from another account is ignored`() {
         assertEquals(Entitlement.FREE, EntitlementState(FakeStorage(pro, "ana@x.pe"), beto.email).current.value)
         assertEquals(Entitlement.FREE, EntitlementState(FakeStorage(pro), null).current.value)

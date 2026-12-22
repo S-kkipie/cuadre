@@ -508,12 +508,13 @@ private fun ProRoute(
     var trialMessage by remember { mutableStateOf<ProMessage?>(null) }
     val scope = rememberCoroutineScope()
     val startTrial: suspend () -> Unit = start@{
-        val token = app.account.session.value?.token ?: return@start
+        val owner = app.account.session.value ?: return@start
+        val token = owner.token
         busy = true
         trialMessage = null
         try {
             val r = withContext(Dispatchers.IO) { CuadreApi().startTrial(token) }
-            app.applyEntitlement(r)
+            app.applyEntitlement(r, owner)
             // A 409 means our cached "trial available" was stale.
             if (r is CuadreApi.Result.Rejected && r.status == 409) app.refreshEntitlement()
             trialMessage = ProStatus.trialMessage(r)

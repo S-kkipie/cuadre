@@ -145,7 +145,7 @@ class PlayBilling(private val app: CuadreApp) : PurchasesUpdatedListener {
                 if (speak || verify is CuadreApi.Result.Ok) _message.value = BillingRules.verifyMessage(verify)
                 if (!BillingRules.shouldAcknowledge(verify)) return
                 handled += p.purchaseToken
-                app.applyEntitlement(verify)
+                app.applyEntitlement(verify, session)
                 if (!p.isAcknowledged) {
                     val ack = client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build())
                     Log.i(TAG, "Acknowledge: ${ack.responseCode}")

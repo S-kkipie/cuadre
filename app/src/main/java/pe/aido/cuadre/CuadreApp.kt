@@ -93,10 +93,12 @@ class CuadreApp : Application() {
         entitlementState.apply(result, session, account.session.value)
     }
 
-    /** Stores a plan the server just returned (trial started, purchase verified). */
-    fun applyEntitlement(result: CuadreApi.Result<Entitlement>) {
-        val session = account.session.value ?: return
-        entitlementState.apply(result, session, session, keepPlayBilling = true)
+    /**
+     * Stores a plan the server just returned (trial started, purchase verified) for [owner], the
+     * session captured before the request: dropped if another account signed in meanwhile.
+     */
+    fun applyEntitlement(result: CuadreApi.Result<Entitlement>, owner: SyncCodec.Session) {
+        entitlementState.apply(result, owner, account.session.value, keepPlayBilling = true)
     }
 
     /** Store a parsed event and, if the core confirms it as a new payment, announce and share it. */
