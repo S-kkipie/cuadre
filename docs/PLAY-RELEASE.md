@@ -11,8 +11,8 @@ Pasos para publicar la versión 1.2.0 (versionCode 4). Hazlos en orden. No ponga
 
 ## 2. Backend en producción
 
-1. Despliega primero el backend con los cambios del plan 2.
-2. Aplica las migraciones (0007, 0008 y las que sigan) con `pnpm db:migrate`, apuntando `DATABASE_URL` a la base de producción. Solo tú lo haces.
+1. Aplica primero las migraciones `0007_military_serpent_society`, `0008_overconfident_miek` y `0009_culqi_events` con `pnpm db:migrate`, apuntando `DATABASE_URL` a la base de producción. Solo tú lo haces.
+2. Después despliega el backend con los cambios del plan 2 (el código nuevo necesita esas tablas).
 3. Variables de entorno nuevas:
    - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`: JSON de la cuenta de servicio.
    - `PLAY_PACKAGE_NAME`: `pe.aido.cuadre`.
@@ -35,18 +35,18 @@ Pasos para publicar la versión 1.2.0 (versionCode 4). Hazlos en orden. No ponga
 
 1. Ya existen los planes de PRUEBA: mensual `pln_test_uHllwpVQzUnMmvhj` (S/ 7) y anual `pln_test_nwMnS1bTk9bHOLHB` (S/ 60). Sirven para probar en desarrollo.
 2. Producción: cuando Culqi valide el comercio, crea los mismos dos planes en el panel LIVE (mensual S/ 7, anual S/ 60). Pon las llaves LIVE y los ids de esos planes en `CULQI_PUBLIC_KEY`, `CULQI_SECRET_KEY`, `CULQI_PLAN_MENSUAL_ID`, `CULQI_PLAN_ANUAL_ID`.
-3. Registra el webhook `https://cuadre.aido.lat/api/v1/billing/culqi/webhook` en CulqiPanel → Desarrollo. Hazlo solo cuando el backend con estos cambios ya esté desplegado.
+3. Registra el webhook `https://cuadre.aido.lat/api/v1/billing/culqi/webhook` en el panel de Culqi → Desarrollo. Hazlo solo cuando el backend con estos cambios ya esté desplegado.
 4. Culqi Checkout v4 está anunciado como "pronto se retira". Planifica la migración a Checkout Custom.
 
 ## 5. Ficha de la app y revisión
 
 1. Cuenta demo para los revisores de Play: crea una cuenta y dale Pro con `pnpm grant --email <correo del revisor> --days 365 --source founder`. Pon el correo y la contraseña en "Acceso a la app" de Play Console.
-2. Pro de por vida para el fundador: `pnpm grant --email <correo de tu papá> --days 36500 --source founder`.
+2. Pro de por vida para el fundador: `pnpm grant --email <correo del fundador> --days 36500 --source founder`.
 3. Seguridad de los datos (Data safety):
    - Correo y nombre: cuenta, opcional.
    - Compras: historial de compras de la suscripción.
    - Los pagos de Yape/Plin no salen del celular.
-4. URL para eliminar la cuenta y sus datos: `https://cuadre.aido.lat/cuenta/eliminar`.
+4. URL para eliminar la cuenta y sus datos: `https://cuadre.aido.lat/cuenta/eliminar`. Al eliminar la cuenta, la suscripción con tarjeta de Culqi se cancela sola (si Culqi falla, la cuenta no se borra y se pide intentar otra vez). La suscripción de Google Play la cancela el usuario en Play Store.
 5. Acceso a notificaciones: explica en la declaración que la app solo lee los avisos de Yape/Plin para anunciar el cobro.
 
 ## 6. Publicar por etapas
