@@ -12,7 +12,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -98,13 +102,20 @@ fun ConfirmationScreen(payment: ConfirmedPayment, queued: Int, onDismiss: () -> 
         }
     }
 
-    Column(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(if (fresh) c.paid else c.stale)
             // Swallow taps so nothing underneath can be pressed through the flood.
             .clickable(remember { MutableInteractionSource() }, indication = null) {}
-            .systemBarsPadding()
+            .systemBarsPadding(),
+    ) {
+    // Fills the screen like before, but scrolls when it doesn't fit (landscape, large text),
+    // so "Listo" is always reachable.
+    Column(
+        Modifier
+            .verticalScroll(rememberScrollState())
+            .heightIn(min = maxHeight)
             .padding(horizontal = 28.dp, vertical = 32.dp),
     ) {
         Text(
@@ -171,6 +182,7 @@ fun ConfirmationScreen(payment: ConfirmedPayment, queued: Int, onDismiss: () -> 
             Spacer(Modifier.height(12.dp))
         }
         PrimaryButton("Listo", onDismiss, Modifier.fillMaxWidth(), onFlood = true)
+    }
     }
 }
 
