@@ -266,7 +266,7 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
         when {
             !onboarded && !welcomed -> WelcomeScreen(onStart = { welcomed = true })
             !onboarded -> Box(Modifier.statusBarsPadding()) { setupScreen() }
-            runMode == UseMode.LOCAL -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            else -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Box(Modifier.weight(1f)) {
                     when (tab) {
                         Tab.Hoy -> TodayScreen(
