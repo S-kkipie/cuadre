@@ -60,3 +60,7 @@ object VerificationEngine {
     fun total(payments: List<ConfirmedPayment>): Double =
         payments.filter { it.excluded == null }.sumOf { it.event.amount }
 }
+
+/** The most recent payment that still counts (not marked "No es un cobro"), or null. */
+fun latestCounted(payments: List<VerificationEngine.ConfirmedPayment>): VerificationEngine.ConfirmedPayment? =
+    payments.filter { it.excluded == null }.maxByOrNull { it.event.postedAtMillis }

@@ -28,8 +28,11 @@ import pe.aido.cuadre.ui.components.SidePadding
 import pe.aido.cuadre.ui.components.Amount
 import pe.aido.cuadre.ui.components.EaseOutStrong
 import pe.aido.cuadre.ui.components.LiveDot
-import pe.aido.cuadre.ui.components.WalletSplit
 import pe.aido.cuadre.core.shortName
+import pe.aido.cuadre.core.displayName
+import pe.aido.cuadre.core.latestCounted
+import pe.aido.cuadre.ui.hhmm
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
@@ -42,7 +45,6 @@ import pe.aido.cuadre.ui.components.TextLink
 import pe.aido.cuadre.ui.components.FieldShape
 import pe.aido.cuadre.ui.components.pressable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.Icons
@@ -117,34 +119,45 @@ fun TodayScreen(
         }
 
         item {
-            Spacer(Modifier.height(40.dp))
-            Text("Recibido hoy", style = t.secondary, color = c.inkMuted)
-            Spacer(Modifier.height(4.dp))
-            // The total rolls up when a payment lands: old value exits up, new one rises in.
-            AnimatedContent(
-                targetState = VerificationEngine.total(payments),
-                transitionSpec = {
-                    (slideInVertically(tween(320, easing = EaseOutStrong)) { it / 2 } + fadeIn(tween(220)))
-                        .togetherWith(slideOutVertically(tween(200, easing = EaseOutStrong)) { -it / 2 } + fadeOut(tween(150)))
-                        .using(SizeTransform(clip = true))
-                },
-                label = "total",
-            ) { total -> Amount(total, t.amountTotal, c.ink) }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                payments.count { it.excluded == null }.let { n -> if (n == 1) "1 pago" else "$n pagos" },
-                style = t.secondary,
-                color = c.inkMuted,
-            )
+            Spacer(Modifier.height(32.dp))
+            val latest = latestCounted(payments)
+            if (latest == null) {
+                Text("Esperando tu primer cobro de hoy", style = t.section, color = c.inkMuted)
+            } else {
+                val e = latest.event
+                Text("Último cobro", style = t.secondary, color = c.inkMuted)
+                Spacer(Modifier.height(4.dp))
+                // A new payment rolls in: old value exits up, new one rises in.
+                AnimatedContent(
+                    targetState = e.amount,
+                    transitionSpec = {
+                        (slideInVertically(tween(320, easing = EaseOutStrong)) { it / 2 } + fadeIn(tween(220)))
+                            .togetherWith(slideOutVertically(tween(200, easing = EaseOutStrong)) { -it / 2 } + fadeOut(tween(150)))
+                            .using(SizeTransform(clip = true))
+                    },
+                    label = "latest",
+                ) { amount -> Amount(amount, t.amountHero, c.ink) }
+                Spacer(Modifier.height(8.dp))
+                val payer = e.counterparty?.let { displayName(it) } ?: "Pagador no visible"
+                val detail = listOfNotNull(payer, e.wallet.shortName, e.postedAtMillis.hhmm(), e.securityCode?.let { "cód. $it" })
+                    .joinToString(" · ")
+                Text(detail, style = t.rowTitle, color = c.ink)
+            }
             Spacer(Modifier.height(24.dp))
-        }
-
-        val byWallet = VerificationEngine.dailyClose(payments).entries
-            .groupBy({ it.key.shortName }, { it.value })
-            .map { (label, sums) -> label to sums.sum() }
-            .sortedByDescending { it.second }
-        if (byWallet.isNotEmpty()) item {
-            WalletSplit(byWallet, Modifier.padding(bottom = 28.dp))
+            Hairline()
+            Spacer(Modifier.height(16.dp))
+            val counted = payments.count { it.excluded == null }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("Hoy", style = t.secondary, color = c.inkMuted)
+                Spacer(Modifier.width(12.dp))
+                Amount(VerificationEngine.total(payments), t.section.copy(fontSize = 22.sp, lineHeight = 28.sp), c.ink)
+                Text(
+                    " · " + if (counted == 1) "1 cobro" else "$counted cobros",
+                    style = t.secondary,
+                    color = c.inkMuted,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
         }
 
         item {
@@ -156,25 +169,9 @@ fun TodayScreen(
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Pagos", style = t.section, color = c.ink)
+                    Text("Cobros de hoy", style = t.section, color = c.ink)
                 }
                 TextLink("Ver historial", onOpenHistory)
-            }
-        }
-
-        if (payments.isEmpty()) item {
-            Spacer(Modifier.height(8.dp))
-            Column(
-                Modifier.fillMaxWidth().clip(FieldShape).background(c.surface)
-                    .border(1.dp, c.hairline, FieldShape).padding(20.dp),
-            ) {
-                Text("Aún no hay pagos hoy", style = t.rowTitle, color = c.ink)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Apenas te llegue un Yape o Plin aparece aquí, con el nombre y el código.",
-                    style = t.secondary,
-                    color = c.inkMuted,
-                )
             }
         }
 
