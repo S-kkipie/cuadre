@@ -115,4 +115,30 @@ class BillingRulesTest {
         assertTrue(BillingRules.belongsTo(null, "ana@x.pe")) // bought without an id: the server decides
         assertFalse(BillingRules.belongsTo(BillingRules.obfuscatedAccountId("luis@x.pe"), "ana@x.pe"))
     }
+
+    // Plan chosen before sign-in: bought only after the post-sign-in refresh, and only if still sellable.
+    private val freeSellable = Entitlement(null, null, true, playBilling = true)
+    private val mensual = Offer("mensual", "tok", "S/ 9.90", "al mes")
+
+    @Test fun pendingPlanWaitsForTheRefresh() {
+        assertEquals(BillingRules.PendingPlan.Wait, BillingRules.pendingPlan("mensual", refreshed = false, freeSellable, 0, signedIn = true, listOf(mensual)))
+        assertEquals(BillingRules.PendingPlan.Wait, BillingRules.pendingPlan("mensual", refreshed = true, freeSellable, 0, signedIn = false, listOf(mensual)))
+        assertEquals(BillingRules.PendingPlan.Wait, BillingRules.pendingPlan(null, refreshed = true, freeSellable, 0, signedIn = true, listOf(mensual)))
+    }
+
+    @Test fun pendingPlanLaunchesWhenSellable() {
+        assertEquals(BillingRules.PendingPlan.Launch(mensual), BillingRules.pendingPlan("mensual", refreshed = true, freeSellable, 0, signedIn = true, listOf(mensual)))
+    }
+
+    @Test fun pendingPlanWaitsForOffersToLoad() {
+        assertEquals(BillingRules.PendingPlan.Wait, BillingRules.pendingPlan("mensual", refreshed = true, freeSellable, 0, signedIn = true, emptyList()))
+    }
+
+    @Test fun pendingPlanClearsWhenAlreadyProOrNotSold() {
+        val pro = freeSellable.copy(untilMillis = 1_000)
+        assertEquals(BillingRules.PendingPlan.Clear, BillingRules.pendingPlan("mensual", refreshed = true, pro, 0, signedIn = true, listOf(mensual)))
+        val noPlay = freeSellable.copy(playBilling = false)
+        assertEquals(BillingRules.PendingPlan.Clear, BillingRules.pendingPlan("mensual", refreshed = true, noPlay, 0, signedIn = true, listOf(mensual)))
+        assertEquals(BillingRules.PendingPlan.Clear, BillingRules.pendingPlan("anual", refreshed = true, freeSellable, 0, signedIn = true, listOf(mensual)))
+    }
 }

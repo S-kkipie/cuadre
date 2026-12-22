@@ -70,6 +70,24 @@ object BillingRules {
         return Visibility(trial = free && e.trialAvailable, plans = plans, placeholder = free && !plans)
     }
 
+    sealed interface PendingPlan {
+        data object Wait : PendingPlan
+        data object Clear : PendingPlan
+        data class Launch(val offer: Offer) : PendingPlan
+    }
+
+    /**
+     * A plan picked before sign-in ([planId]). Nothing happens until the first entitlement refresh
+     * after sign-in ([refreshed]); then it is bought only if [visibility] still shows plans. Already
+     * Pro, Play not sold, or a plan Play doesn't offer → dropped; offers still loading → wait.
+     */
+    fun pendingPlan(planId: String?, refreshed: Boolean, e: Entitlement, now: Long, signedIn: Boolean, offers: List<Offer>): PendingPlan {
+        if (planId == null || !signedIn || !refreshed) return PendingPlan.Wait
+        if (e.isPro(now) || !e.playBilling) return PendingPlan.Clear
+        if (!visibility(e, now, signedIn, offers.isNotEmpty()).plans) return PendingPlan.Wait
+        return offers.firstOrNull { it.basePlanId == planId }?.let { PendingPlan.Launch(it) } ?: PendingPlan.Clear
+    }
+
     /** A purchase token is verified at most once per process. */
     fun shouldHandle(purchaseToken: String, handled: Set<String>): Boolean = purchaseToken !in handled
 

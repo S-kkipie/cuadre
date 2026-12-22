@@ -65,6 +65,7 @@ import pe.aido.cuadre.account.Entitlement
 import pe.aido.cuadre.account.GoogleSignIn
 import pe.aido.cuadre.account.ProMessage
 import pe.aido.cuadre.account.ProStatus
+import pe.aido.cuadre.billing.BillingRules
 import pe.aido.cuadre.billing.Offer
 import pe.aido.cuadre.ui.screens.ProScreen
 import pe.aido.cuadre.ui.screens.LoginScreen
@@ -532,11 +533,23 @@ private fun ProRoute(
             scope.launch { startTrial() }
         }
     }
-    LaunchedEffect(planPending, session != null, offers) {
-        if (planPending != null && session != null) {
-            // Cleared only once Play's sheet opened; until then the offers may still be loading.
-            val offer = offers.firstOrNull { it.basePlanId == planPending }
-            if (offer != null && buy(offer)) onPlanStarted()
+    // The session whose entitlement was refreshed here after sign-in; a plan waits for it.
+    var refreshedFor by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(planPending != null, session?.token) {
+        val token = session?.token
+        if (planPending != null && token != null && refreshedFor != token) {
+            app.refreshEntitlement()
+            refreshedFor = token
+        }
+    }
+    LaunchedEffect(planPending, refreshedFor, session, offers, entitlement) {
+        val now = System.currentTimeMillis()
+        val refreshed = session != null && refreshedFor == session?.token
+        when (val next = BillingRules.pendingPlan(planPending, refreshed, entitlement, now, session != null, offers)) {
+            BillingRules.PendingPlan.Wait -> Unit
+            BillingRules.PendingPlan.Clear -> onPlanStarted()
+            // Cleared only once Play's sheet opened.
+            is BillingRules.PendingPlan.Launch -> if (buy(next.offer)) onPlanStarted()
         }
     }
     val shown = if (session == null) Entitlement.FREE else entitlement
