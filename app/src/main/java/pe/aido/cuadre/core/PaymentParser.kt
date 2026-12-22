@@ -23,8 +23,7 @@ object PaymentParser {
         "te yapearon", "te yapeó", "te yapeo", "te ha yapeado", "te han yapeado",
         "te plineó", "te plineo", "te plinearon", "te ha plineado", "te han plineado",
         "te hizo un plin", "te hicieron un plin", "te llegó un plin", "te llego un plin",
-        "te envió", "te envio", "te hizo un pago", "recibiste", "pago recibido",
-        "recibió", "recibio", "abono",
+        "te envió un pago", "te envio un pago", "te hizo un pago",
     )
     // Checked first: anything that reads as outgoing is never income, whatever else it says.
     private val outgoingCues = listOf(

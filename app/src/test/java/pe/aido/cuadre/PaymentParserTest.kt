@@ -97,4 +97,14 @@ class PaymentParserTest {
         assertNull(e.counterparty) // payer unknown, but income is still usable
         assertTrue(e.isUsableIncome)
     }
+
+    @Test fun cashbackIsNotIncome() =
+        assertNull(PaymentParser.parse(YAPE, "Yape", "¡Recibiste S/ 3 de cashback por tu compra con Yape!", 1L))
+    @Test fun genericAbonoIsNotIncome() =
+        assertNull(PaymentParser.parse(YAPE, "Yape", "Abono de S/ 100.00 en tu cuenta", 1L))
+    @Test fun refundIsNotIncome() =
+        assertNull(PaymentParser.parse(YAPE, "Yape", "Te devolvieron S/ 15.00 de tu compra en Tambo", 1L))
+    @Test fun realYapeStillParses() =
+        assertEquals(20.0, PaymentParser.parse(YAPE, "Confirmación de Pago",
+            "Yape! ANA LOPEZ te envió un pago por S/ 20. El cód. de seguridad es: 555", 1L)!!.amount, 0.001)
 }
