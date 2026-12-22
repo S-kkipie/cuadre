@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Cobrar Cuadre Pro: gratis anuncia 10 cobros al día; Pro (cuenta obligatoria) anuncia todos. Pro se obtiene con prueba de 7 días, Play Billing en la app, o Yape en la web con activación manual.
+**Goal:** Cobrar Cuadre Pro: gratis anuncia 10 cobros al día; Pro (cuenta obligatoria) anuncia todos. Pro se obtiene con prueba de 7 días, Play Billing en la app, o en la web con **Culqi**: tarjeta con suscripción automática (mensual/anual) o Yape como pago único de 30 días.
 
-**Architecture:** El backend (`cuadre-backend`, Next 16 + Elysia + Better Auth + Drizzle) es la única fuente de verdad de Pro: tabla `entitlements` con `pro_until`. La app cachea el último estado conocido y decide el límite localmente. Play Billing compra en la app y el backend verifica el token con la Play Developer API; el pago Yape lo activa el dueño con un script.
+**Architecture:** El backend (`cuadre-backend`, Next 16 + Elysia + Better Auth + Drizzle) es la única fuente de verdad de Pro: tabla `entitlements` con `pro_until`. La app cachea el último estado conocido y decide el límite localmente. Play Billing compra en la app y el backend verifica el token con la Play Developer API; los pagos web pasan por Culqi (cargo/suscripción creados en el backend con la llave secreta, renovaciones por webhook); el script `grant` queda como respaldo manual.
 
-**Tech Stack:** Backend: TypeScript, Elysia, Drizzle/Postgres, Vitest, `googleapis` (androidpublisher v3). App: Kotlin, Compose, Credential Manager, Play Billing Library 7 (`com.android.billingclient:billing-ktx`).
+**Tech Stack:** Backend: TypeScript, Elysia, Drizzle/Postgres, Vitest, `googleapis` (androidpublisher v3), Culqi API v2 (REST con `fetch`) + Culqi Checkout JS v4 en la web. App: Kotlin, Compose, Credential Manager, Play Billing Library 7 (`com.android.billingclient:billing-ktx`).
 
 **Spec:** `docs/superpowers/specs/2026-12-21-taxistas-pro-design.md`
 
@@ -46,12 +46,13 @@
 - Migration: generada con `pnpm db:generate` en `drizzle/`
 
 **Interfaces:**
-- Tabla `entitlements`: `user_id` (PK, FK user.id, on delete cascade), `pro_until` timestamptz null, `source` text (`trial|play|yape|founder`), `trial_used` boolean default false, `play_purchase_token` text null, `updated_at`.
+- Tabla `entitlements`: `user_id` (PK, FK user.id, on delete cascade), `pro_until` timestamptz null, `source` text (`trial|play|culqi|yape|founder`), `culqi_customer_id` text null, `culqi_subscription_id` text null, `trial_used` boolean default false, `play_purchase_token` text null, `updated_at`.
 - `type Entitlement = { pro: boolean; until: number | null /* epoch ms */; source: Source | null; trialAvailable: boolean }`
 - `getEntitlement(userId: string, now: Date): AsyncAppResult<Entitlement>`
 - `startTrial(userId: string, now: Date): AsyncAppResult<Entitlement>` — error `AppErrors.conflict` (o el equivalente existente) si `trial_used`.
 - `grantDays(userId: string, days: number, source: "yape"|"founder", now: Date): AsyncAppResult<Entitlement>`
 - `setPlayExpiry(userId: string, token: string, expiry: Date, now: Date): AsyncAppResult<Entitlement>` — `pro_until = max(pro_until, expiry)`, `source = "play"`.
+- `grantDays` acepta además `source: "culqi"` (cargos Yape y renovaciones de tarjeta).
 - `TRIAL_DAYS = 7`.
 
 - [ ] **Step 1: Tests que fallan**
@@ -76,7 +77,7 @@
 **Interfaces:**
 - `GET /api/v1/me/entitlement` (authed, Bearer de Better Auth) → `CommonResponse<Entitlement>`; si `source=="play"` y `until < now` y hay token, re-verifica con Task B3 antes de responder (si B3 no está configurado, responde lo guardado).
 - `POST /api/v1/me/trial` (authed) → `Entitlement` | 409.
-- `pnpm grant --email <correo> --days <n> --source yape|founder` → imprime `until` resultante; error claro si el correo no existe.
+- `pnpm grant --email <correo> --days <n> --source yape|founder` (respaldo manual) → imprime `until` resultante; error claro si el correo no existe.
 
 - [ ] **Step 1:** Tests: sin sesión → 401; con sesión → entitlement; trial dos veces → 409.
 - [ ] **Step 2:** FAIL. **Step 3:** Implementar. **Step 4:** `pnpm test && pnpm typecheck && pnpm check` PASS; probar `pnpm grant` contra una DB local si hay `DATABASE_URL` local, si no, anotar que no se pudo.
@@ -99,20 +100,42 @@
 - [ ] **Step 2–4:** FAIL → implementar → `pnpm test && pnpm typecheck && pnpm check` PASS.
 - [ ] **Step 5:** Commit `Billing: verify Play subscription purchases`.
 
-### Task B4: Página web `/pro`, `/descargar` a Play y `assetlinks.json`
+### Task B4: Culqi — tarjeta con suscripción y Yape por mes
 
 **Files (backend):**
-- Create: `src/app/(legal)/pro/page.tsx` (seguir el estilo de `(legal)/cuenta/eliminar`)
+- Create: `src/core/billing/server/services/culqi.ts` (cliente REST mínimo: `createCustomer`, `createCard`, `createSubscription`, `cancelSubscription`, `createCharge`), `src/core/billing/server/services/culqi-service.ts`
+- Create: tabla `culqi_events` (id del evento, procesado) en `billing-schema.ts` para idempotencia de webhooks
+- Modify: `src/core/billing/server/api/routers.ts`: `POST /billing/culqi/card`, `POST /billing/culqi/yape`, `POST /billing/culqi/cancel`, `POST /billing/culqi/webhook`
+- Modify: `src/config/env.ts`, `.env.example` (`CULQI_PUBLIC_KEY`, `CULQI_SECRET_KEY`, `CULQI_PLAN_MENSUAL_ID`, `CULQI_PLAN_ANUAL_ID`, `CULQI_WEBHOOK_SECRET` si Culqi lo ofrece; si no, el webhook se valida re-consultando el objeto a la API de Culqi con la llave secreta)
+- Test: `src/core/billing/server/services/__tests__/culqi-service.test.ts` (cliente Culqi mockeado)
+
+**Interfaces / comportamiento:**
+- Precios fijos en el backend (nunca del cliente): mensual 700 céntimos PEN, anual 6000; Yape 700 = 30 días.
+- `POST /billing/culqi/card` (authed) `{ token: string /* de Culqi Checkout */, plan: "mensual"|"anual" }` → crea/reusa customer (correo de la cuenta), crea card, crea subscription con `CULQI_PLAN_*_ID`; si el primer cobro queda aprobado → `grantDays(30|365, "culqi")`; guarda ids.
+- `POST /billing/culqi/yape` (authed) `{ token: string /* token Yape de Checkout */ }` → `createCharge(amount 700, currency PEN, email, source_id=token)`; si `outcome.type` aprobado → `grantDays(30, "culqi")`. Nunca recurrente.
+- `POST /billing/culqi/webhook` (público): para cargos aprobados de una suscripción conocida → `grantDays(30|365)`; idempotente por id de evento (`culqi_events`); el contenido del evento no se confía: se re-consulta el cargo/suscripción en la API antes de dar días.
+- `POST /billing/culqi/cancel` (authed) → cancela la suscripción; los días ya pagados se conservan.
+- Errores de Culqi (tarjeta rechazada, etc.) → 402 con el `user_message` de Culqi en español.
+- Sin llaves configuradas → 503 `billing_unconfigured`.
+
+- [ ] **Step 1: Tests que fallan:** tarjeta aprobada → 30/365 días y ids guardados; tarjeta rechazada → 402 sin días; Yape aprobado → 30 días; mismo evento de webhook dos veces → días una sola vez; webhook de suscripción desconocida → ignorado; webhook cuyo cargo re-consultado no está aprobado → sin días; cancelar → `culqi_subscription_id` limpio, `pro_until` igual; sin llaves → 503.
+- [ ] **Step 2–4:** FAIL → implementar → `pnpm test && pnpm typecheck && pnpm check` PASS. Si hay llaves de prueba de Culqi en `.env`, un cargo real de prueba (tarjeta de test de Culqi); si no, anotarlo.
+- [ ] **Step 5:** Commit `Billing: Culqi card subscriptions and monthly Yape payments`.
+
+### Task B5: Página web `/pro`, `/descargar` a Play y `assetlinks.json`
+
+**Files (backend):**
+- Create: `src/app/(legal)/pro/page.tsx` (+ componente cliente que carga Culqi Checkout v4 con `CULQI_PUBLIC_KEY`; seguir el estilo de `(legal)/cuenta/eliminar`)
 - Modify: `src/app/(legal)/descargar/*` → botón a `https://play.google.com/store/apps/details?id=pe.aido.cuadre`, sin APK
-- Create: `src/app/.well-known/assetlinks.json/route.ts` (handle `delegate_permission/common.get_login_creds` + `common.handle_all_urls`, `package_name` y `sha256_cert_fingerprints` desde env `ANDROID_CERT_SHA256` separados por coma)
-- Modify: `src/config/env.ts`, `.env.example` (`PRO_YAPE_NUMBER`, `PRO_WHATSAPP`, `ANDROID_CERT_SHA256`)
-- Modify: `src/core/app/release.ts` / router `/app/latest`: dejarlo respondiendo (apps viejas) pero con `url` a la ficha de Play
+- Create: `src/app/.well-known/assetlinks.json/route.ts` (`delegate_permission/common.get_login_creds` + `common.handle_all_urls`, `package_name` y `sha256_cert_fingerprints` desde env `ANDROID_CERT_SHA256` separados por coma)
+- Modify: `src/config/env.ts`, `.env.example` (`ANDROID_CERT_SHA256`)
+- Modify: `src/core/app/release.ts` / router `/app/latest`: seguir respondiendo (apps viejas) con `url` a la ficha de Play
 
-**Contenido `/pro`:** si no hay sesión → login (componentes Better Auth UI existentes). Con sesión: estado ("Pro hasta 21 ene 2027" o "Sin Pro"), planes S/ 7 al mes y S/ 60 al año, "Yapea a <PRO_YAPE_NUMBER> y mándanos la captura por WhatsApp con tu correo <email>" con link `https://wa.me/<PRO_WHATSAPP>?text=...` prellenado, y "Te activamos en el día".
+**Contenido `/pro`:** sin sesión → login (Better Auth UI existente). Con sesión: estado ("Pro hasta 21 ene 2027 · se renueva solo" / "Pro hasta … " / "Sin Pro"); tres opciones: "Tarjeta · S/ 7 al mes (se renueva solo)", "Tarjeta · S/ 60 al año (se renueva solo)", "Yape · S/ 7 por 30 días". Cada una abre Culqi Checkout (tarjeta o Yape según la opción) y manda el token a la ruta de Task B4; al terminar muestra el nuevo estado. Si hay suscripción activa: "Cancelar renovación". Errores con el mensaje de Culqi.
 
-- [ ] **Step 1:** Test de la ruta assetlinks (JSON con el paquete y huellas del env).
+- [ ] **Step 1:** Test de la ruta assetlinks (JSON con paquete y huellas del env).
 - [ ] **Step 2–4:** FAIL → implementar → `pnpm test && pnpm typecheck && pnpm check && pnpm build` PASS. Captura de `/pro` con `pnpm dev` si hay DB local; si no, anotarlo.
-- [ ] **Step 5:** Commit `Pro page with Yape instructions, Play-only downloads, asset links`.
+- [ ] **Step 5:** Commit `Pro page with Culqi checkout, Play-only downloads, asset links`.
 
 ### Task A1: Límite diario de anuncios
 
@@ -200,7 +223,7 @@
 
 **Files:**
 - Modify: `app/build.gradle.kts` (versionCode 4, versionName "1.2.0")
-- Create: `docs/PLAY-RELEASE.md` (checklist: producto `cuadre_pro` con base plans `mensual` S/ 7 y `anual` S/ 60 sin prueba de Play; cuenta de servicio con permiso "Ver información financiera / Administrar pedidos" y JSON en `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`; huella SHA-256 de la clave de firma de Play en `ANDROID_CERT_SHA256` y en Firebase/Google Cloud OAuth; cuenta demo para revisores (`pnpm grant --source founder`); Data safety: correo y nombre (cuenta, opcional), compras; URL de eliminación `https://cuadre.aido.lat/cuenta/eliminar`; pasos de prueba interna → cerrada 12×14 → producción)
+- Create: `docs/PLAY-RELEASE.md` (checklist: producto `cuadre_pro` con base plans `mensual` S/ 7 y `anual` S/ 60 sin prueba de Play; llaves de producción de Culqi y planes `mensual`/`anual` creados en el panel de Culqi (ids en `CULQI_PLAN_*_ID`), URL del webhook `https://cuadre.aido.lat/api/v1/billing/culqi/webhook` registrada en Culqi; cuenta de servicio con permiso "Ver información financiera / Administrar pedidos" y JSON en `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`; huella SHA-256 de la clave de firma de Play en `ANDROID_CERT_SHA256` y en Firebase/Google Cloud OAuth; cuenta demo para revisores (`pnpm grant --source founder`); Data safety: correo y nombre (cuenta, opcional), compras; URL de eliminación `https://cuadre.aido.lat/cuenta/eliminar`; pasos de prueba interna → cerrada 12×14 → producción)
 - Modify: backend `src/core/app/release.ts` si conviene
 
 - [ ] **Step 1:** `bash ./gradlew testDebugUnitTest bundleRelease` (release sin firmar si no hay upload key en esta máquina; anotarlo).
@@ -209,4 +232,4 @@
 
 ## Orden
 
-B1 → B2 → B3 → B4 → A1 → A2 → A3 → A4 → A5 → A6. B* y A* viven en repos distintos; cada uno en su rama.
+B1 → B2 → B3 → B4 → B5 → A1 → A2 → A3 → A4 → A5 → A6. B* y A* viven en repos distintos; cada uno en su rama.

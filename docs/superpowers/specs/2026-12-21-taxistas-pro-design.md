@@ -65,7 +65,7 @@ Alternativas consideradas:
 
 - Una sola app, un solo `applicationId` (`pe.aido.cuadre`), solo en Google Play. Sin flavors.
 - Compra en la app: **Google Play Billing** (suscripción con planes mensual/anual).
-- Compra en la web: página `cuadre.aido.lat/pro` con login (misma cuenta Better Auth); muestra número Yape, monto y "envía tu captura y tu correo"; estado "esperando activación". El dueño activa con el comando `grant`.
+- Compra en la web: página `cuadre.aido.lat/pro` con login (misma cuenta Better Auth) y **Culqi**: tarjeta con suscripción automática (S/ 7 al mes o S/ 60 al año) o Yape como pago único de S/ 7 por 30 días. El comando `grant` queda como respaldo manual.
 - Los usuarios con el APK web actual (solo el papá) desinstalan e instalan desde Play; pierden el historial local (aceptado).
 
 ### Backend
