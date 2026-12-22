@@ -11,6 +11,7 @@ import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.GetCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import pe.aido.cuadre.BuildConfig
 
 /**
@@ -42,7 +43,11 @@ object Credentials {
                 is PasswordCredential -> Saved.Password(c.id, c.password)
                 is CustomCredential ->
                     if (c.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                        Saved.Google(GoogleIdTokenCredential.createFrom(c.data).idToken)
+                        try {
+                            Saved.Google(GoogleIdTokenCredential.createFrom(c.data).idToken)
+                        } catch (_: GoogleIdTokenParsingException) {
+                            Saved.None // a malformed Google credential: type it in instead of crashing
+                        }
                     } else Saved.None
                 else -> Saved.None
             }
