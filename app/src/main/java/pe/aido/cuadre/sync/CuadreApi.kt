@@ -91,7 +91,9 @@ class CuadreApi(private val baseUrl: String = BuildConfig.CUADRE_API_URL) {
             }
             val status = conn.responseCode
             when {
-                status in 200..299 -> Result.Ok(parse(conn.inputStream.bufferedReader().use { it.readText() }))
+                // A 200 that isn't our JSON (captive portal, proxy page) is a failed call, not a crash.
+                status in 200..299 -> runCatching { parse(conn.inputStream.bufferedReader().use { it.readText() }) }
+                    .fold({ Result.Ok(it) }, { Result.Failed("Bad response: ${it.message}") })
                 status >= 500 -> Result.Failed("HTTP $status")
                 else -> Result.Rejected(status, conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty())
             }

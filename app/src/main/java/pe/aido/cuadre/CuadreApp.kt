@@ -52,7 +52,7 @@ class CuadreApp : Application() {
         super.onCreate()
         alerts.createChannel()
         // Signing out (or a dead session) drops back to Gratis and forgets the cached plan.
-        appScope.launch { account.session.collect { if (it == null) entitlementState.reset() } }
+        appScope.launch { account.session.collect { if (it == null) entitlementState.reset() else entitlementState.switchTo(it.email) } }
         // A sign-in after launch brings its plan (the launch itself is refreshed by MainActivity).
         appScope.launch { account.session.drop(1).collect { if (it != null) refreshEntitlement() } }
         // Installs from before the first-screen choice: infer the mode they were already using.
@@ -71,21 +71,29 @@ class CuadreApp : Application() {
     val account: Account by lazy { Account(this) }
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val entitlementState: EntitlementState by lazy { EntitlementState(PrefsEntitlementStorage(this)) }
+    private val entitlementState: EntitlementState by lazy { EntitlementState(PrefsEntitlementStorage(this), account.session.value?.email) }
 
     /** The account's plan; [Entitlement.FREE] without a session. Cached for offline use. */
     val entitlement: StateFlow<Entitlement> get() = entitlementState.current
 
     fun isPro(now: Long): Boolean = account.session.value != null && entitlement.value.isPro(now)
 
-    /** Asks the server for the plan. No session → Gratis; a network error keeps the cached plan. */
+    /**
+     * Asks the server for the plan. No session → Gratis; a network error keeps the cached plan.
+     * A 401 also keeps session and cache: the sign-in flow owns session expiry, and a stale plan
+     * is still bounded by its `until`.
+     */
     suspend fun refreshEntitlement() {
-        val token = account.session.value?.token ?: return entitlementState.reset()
-        entitlementState.apply(withContext(Dispatchers.IO) { CuadreApi().entitlement(token) })
+        val session = account.session.value ?: return entitlementState.reset()
+        val result = withContext(Dispatchers.IO) { CuadreApi().entitlement(session.token) }
+        entitlementState.apply(result, session, account.session.value)
     }
 
     /** Stores a plan the server just returned (trial started, purchase verified). */
-    fun applyEntitlement(result: CuadreApi.Result<Entitlement>) = entitlementState.apply(result)
+    fun applyEntitlement(result: CuadreApi.Result<Entitlement>) {
+        val session = account.session.value ?: return
+        entitlementState.apply(result, session, session)
+    }
 
     /** Store a parsed event and, if the core confirms it as a new payment, announce and share it. */
     suspend fun capture(event: PaymentEvent): ConfirmedPayment? =

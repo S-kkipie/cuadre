@@ -92,7 +92,8 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val prefs = cuadre.prefs
-        lifecycleScope.launch { cuadre.refreshEntitlement() }
+        // Each time the app comes back: a purchase made elsewhere (web, another phone) shows up.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { cuadre.refreshEntitlement() } }
         lifecycleScope.launch { prefs.tillMode.collect(::applyTillMode) }
         // In Modo manejo the app stays on screen past midnight: roll "Hoy" over to the new day.
         lifecycleScope.launch {
