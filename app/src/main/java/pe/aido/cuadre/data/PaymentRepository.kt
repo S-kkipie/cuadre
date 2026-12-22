@@ -20,7 +20,8 @@ class PaymentRepository(private val dao: PaymentDao) {
     private val lock = Mutex()
 
     suspend fun onEvent(event: PaymentEvent): ConfirmedPayment? = lock.withLock {
-        val window = VerificationEngine.DEDUPE_WINDOW_MILLIS
+        val window = if (event.securityCode != null) VerificationEngine.CODE_DEDUPE_WINDOW_MILLIS
+        else VerificationEngine.DEDUPE_WINDOW_MILLIS
         val nearby = dao.between(event.postedAtMillis - window, event.postedAtMillis + window)
             .map { it.toConfirmed() }
         val confirmed = VerificationEngine.confirm(event, nearby) ?: return@withLock null

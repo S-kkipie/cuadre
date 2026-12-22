@@ -11,8 +11,9 @@ import pe.aido.cuadre.domain.Wallet
 
 class VerificationEngineTest {
 
-    private fun income(amount: Double, at: Long, who: String? = null, wallet: Wallet = Wallet.YAPE) =
-        PaymentEvent(wallet, amount, who, PaymentDirection.INCOMING, at, "raw")
+    private fun income(
+        amount: Double, at: Long, who: String? = null, wallet: Wallet = Wallet.YAPE, code: String? = null,
+    ) = PaymentEvent(wallet, amount, who, PaymentDirection.INCOMING, at, "raw", code)
 
     @Test fun confirmsFirstIncoming() {
         val c = VerificationEngine.confirm(income(50.0, 1_000L), emptyList())
@@ -48,5 +49,20 @@ class VerificationEngineTest {
         assertEquals(80.0, close[Wallet.YAPE]!!, 0.001)
         assertEquals(10.0, close[Wallet.PLIN_BBVA]!!, 0.001)
         assertEquals(90.0, VerificationEngine.total(list), 0.001)
+    }
+
+    @Test fun sameCodeHoursLaterIsDuplicate() {
+        val first = VerificationEngine.confirm(income(20.0, 0L, code = "555"), emptyList())!!
+        assertNull(VerificationEngine.confirm(income(20.0, 3 * 60 * 60_000L, code = "555"), listOf(first)))
+    }
+
+    @Test fun differentCodeSameAmountIsNew() {
+        val first = VerificationEngine.confirm(income(20.0, 0L, code = "555"), emptyList())!!
+        assertNotNull(VerificationEngine.confirm(income(20.0, 10_000L, code = "556"), listOf(first)))
+    }
+
+    @Test fun noCodeTwoFaresSameAmountAreTwo() {
+        val first = VerificationEngine.confirm(income(5.0, 0L, who = "Rosa"), emptyList())!!
+        assertNotNull(VerificationEngine.confirm(income(5.0, 90_000L, who = "Rosa"), listOf(first)))
     }
 }

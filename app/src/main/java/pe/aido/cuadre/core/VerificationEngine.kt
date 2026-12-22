@@ -11,8 +11,11 @@ import kotlin.math.abs
  */
 object VerificationEngine {
 
-    /** Two events are the same payment if same wallet + amount and within this window. */
+    /** Two events are the same payment if same wallet + amount + name and within this window (a shared security code overrides it). */
     const val DEDUPE_WINDOW_MILLIS = 60_000L
+
+    /** Yape repeats the same security code if the notification is re-posted, even hours later. */
+    const val CODE_DEDUPE_WINDOW_MILLIS = 12 * 60 * 60_000L
 
     data class ConfirmedPayment(
         val id: String,
@@ -28,11 +31,19 @@ object VerificationEngine {
         return ConfirmedPayment(id = idFor(event), event = event)
     }
 
-    fun isSamePayment(a: PaymentEvent, b: PaymentEvent): Boolean =
-        a.wallet == b.wallet &&
-            abs(a.amount - b.amount) < 0.005 &&
-            abs(a.postedAtMillis - b.postedAtMillis) <= DEDUPE_WINDOW_MILLIS &&
-            normalize(a.counterparty) == normalize(b.counterparty)
+    /**
+     * With a security code on both events, the code decides: same wallet, amount and code within
+     * [CODE_DEDUPE_WINDOW_MILLIS] is the same payment; different codes never are. Without a code
+     * on either side: same wallet, amount and name within [DEDUPE_WINDOW_MILLIS].
+     */
+    fun isSamePayment(a: PaymentEvent, b: PaymentEvent): Boolean {
+        if (a.wallet != b.wallet || abs(a.amount - b.amount) >= 0.005) return false
+        val dt = abs(a.postedAtMillis - b.postedAtMillis)
+        val codeA = a.securityCode
+        val codeB = b.securityCode
+        if (codeA != null && codeB != null) return codeA == codeB && dt <= CODE_DEDUPE_WINDOW_MILLIS
+        return dt <= DEDUPE_WINDOW_MILLIS && normalize(a.counterparty) == normalize(b.counterparty)
+    }
 
     private fun normalize(name: String?): String = name?.trim()?.lowercase() ?: ""
 

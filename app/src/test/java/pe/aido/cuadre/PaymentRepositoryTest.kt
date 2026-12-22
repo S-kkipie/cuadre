@@ -142,4 +142,13 @@ class PaymentRepositoryTest {
         assertEquals(12.5, stored.single().event.amount, 0.001)
         assertNull(stored.single().event.counterparty)
     }
+
+    @Test fun repostedYapeHoursLaterStoredOnce() = runTest {
+        val dao = FakePaymentDao()
+        val repo = PaymentRepository(dao)
+        fun yape(at: Long) = PaymentEvent(Wallet.YAPE, 20.0, "Juan Perez", PaymentDirection.INCOMING, at, "raw", "555")
+        assertNotNull(repo.onEvent(yape(0L)))
+        assertNull(repo.onEvent(yape(3 * 60 * 60_000L)))
+        assertEquals(1, dao.rows.value.size)
+    }
 }
