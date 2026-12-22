@@ -1,6 +1,8 @@
 package pe.aido.cuadre.ui.screens
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +46,8 @@ fun ExcludeDialog(payment: ConfirmedPayment, onConfirm: (ExclusionReason, String
         containerColor = c.paper,
         title = { Text("¿No es un cobro?", style = t.section, color = c.ink) },
         text = {
-            Column {
+            // Scrolls so the note field stays reachable in landscape or with large text.
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     "${soles(payment.event.amount)} se quedan en tu historial, pero no suman en tus ingresos.",
                     style = t.body,
