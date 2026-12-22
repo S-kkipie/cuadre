@@ -35,7 +35,8 @@ object VerificationEngine {
 
     /**
      * With a security code on both events, the code decides: same wallet, amount and code within
-     * [CODE_DEDUPE_WINDOW_MILLIS] is the same payment; different codes never are. Without a code
+     * [CODE_DEDUPE_WINDOW_MILLIS] is the same payment unless both names are known and differ;
+     * different codes never are. Without a code
      * on either side: same wallet, amount and name within [DEDUPE_WINDOW_MILLIS].
      */
     fun isSamePayment(a: PaymentEvent, b: PaymentEvent): Boolean {
@@ -43,7 +44,12 @@ object VerificationEngine {
         val dt = abs(a.postedAtMillis - b.postedAtMillis)
         val codeA = a.securityCode
         val codeB = b.securityCode
-        if (codeA != null && codeB != null) return codeA == codeB && dt <= CODE_DEDUPE_WINDOW_MILLIS
+        if (codeA != null && codeB != null) {
+            // Codes are only 3 digits: two passengers can share one, so a different name is a different payment.
+            val sameOrUnknownPayer = a.counterparty == null || b.counterparty == null ||
+                normalize(a.counterparty) == normalize(b.counterparty)
+            return codeA == codeB && dt <= CODE_DEDUPE_WINDOW_MILLIS && sameOrUnknownPayer
+        }
         return dt <= DEDUPE_WINDOW_MILLIS && normalize(a.counterparty) == normalize(b.counterparty)
     }
 

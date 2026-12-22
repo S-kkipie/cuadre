@@ -65,4 +65,20 @@ class VerificationEngineTest {
         val first = VerificationEngine.confirm(income(5.0, 0L, who = "Rosa"), emptyList())!!
         assertNotNull(VerificationEngine.confirm(income(5.0, 90_000L, who = "Rosa"), listOf(first)))
     }
+
+    // Yape codes are only 3 digits: two passengers paying the same fare can share one.
+    @Test fun sameCodeSameAmountDifferentPayerIsNew() {
+        val first = VerificationEngine.confirm(income(10.0, 0L, who = "Raul Vega", code = "888"), emptyList())!!
+        assertNotNull(VerificationEngine.confirm(income(10.0, 2_000L, who = "Elsa Vega", code = "888"), listOf(first)))
+    }
+
+    @Test fun sameCodeSamePayerNameCaseIsDuplicate() {
+        val first = VerificationEngine.confirm(income(10.0, 0L, who = "RAUL VEGA", code = "888"), emptyList())!!
+        assertNull(VerificationEngine.confirm(income(10.0, 2_000L, who = "Raul Vega", code = "888"), listOf(first)))
+    }
+
+    @Test fun sameCodeOneNameMissingIsDuplicate() {
+        val first = VerificationEngine.confirm(income(10.0, 0L, who = null, code = "888"), emptyList())!!
+        assertNull(VerificationEngine.confirm(income(10.0, 2_000L, who = "Raul Vega", code = "888"), listOf(first)))
+    }
 }
