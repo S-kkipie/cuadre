@@ -236,6 +236,8 @@ fun SettingsScreen(
                         style = t.body,
                         color = c.ink,
                     )
+                    Spacer(Modifier.height(12.dp))
+                    Text("Si pagaste con Google Play, cancela la suscripción en Play Store.", style = t.body, color = c.ink)
                     deleteError?.let {
                         Spacer(Modifier.height(12.dp))
                         Text(it, style = t.body, color = c.stale)

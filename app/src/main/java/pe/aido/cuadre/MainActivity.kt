@@ -63,7 +63,9 @@ import pe.aido.cuadre.account.AuthMessages
 import pe.aido.cuadre.account.Credentials
 import pe.aido.cuadre.account.Entitlement
 import pe.aido.cuadre.account.GoogleSignIn
+import pe.aido.cuadre.account.ProMessage
 import pe.aido.cuadre.account.ProStatus
+import pe.aido.cuadre.billing.Offer
 import pe.aido.cuadre.ui.screens.ProScreen
 import pe.aido.cuadre.ui.screens.LoginScreen
 import androidx.activity.compose.BackHandler
@@ -102,7 +104,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val prefs = cuadre.prefs
         // Each time the app comes back: a purchase made elsewhere (web, another phone) shows up.
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { cuadre.refreshEntitlement() } }
+        // Also catches up on Play purchases not yet verified and acknowledged (never lose a paid one).
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                cuadre.refreshEntitlement()
+                cuadre.billing.start()
+            }
+        }
         lifecycleScope.launch { prefs.tillMode.collect(::applyTillMode) }
         // In Modo manejo the app stays on screen past midnight: roll "Hoy" over to the new day.
         lifecycleScope.launch {
@@ -240,6 +248,8 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
     var proOpen by rememberSaveable { mutableStateOf(false) }
     // The driver tapped "Probar 7 días gratis" without an account: start it once they're in.
     var trialPending by rememberSaveable { mutableStateOf(false) }
+    // Same for a plan they tapped: its base plan id, bought once they're in.
+    var planPending by rememberSaveable { mutableStateOf<String?>(null) }
 
     val onboarded by app.prefs.onboarded.collectAsState()
     // Stores are hidden: every saved mode (OWNER, WORKER) runs as LOCAL; the saved value stays.
@@ -305,7 +315,7 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
             !onboarded && !welcomed -> WelcomeScreen(onStart = { welcomed = true })
             !onboarded -> Box(Modifier.statusBarsPadding()) { setupScreen() }
             loginOpen -> {
-                val leave = { loginOpen = false; trialPending = false }
+                val leave = { loginOpen = false; trialPending = false; planPending = null }
                 BackHandler(onBack = leave)
                 LoginRoute(onDone = { loginOpen = false }, onBack = leave)
             }
@@ -313,7 +323,10 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
                 BackHandler { proOpen = false }
                 ProRoute(
                     trialPending = trialPending,
+                    planPending = planPending,
                     onNeedLogin = { trialPending = true; loginOpen = true },
+                    onPlanNeedsLogin = { planPending = it; loginOpen = true },
+                    onPlanStarted = { planPending = null },
                     onTrialStarted = { trialPending = false },
                     onBack = { proOpen = false },
                 )
@@ -470,30 +483,47 @@ internal fun LoginRoute(onDone: () -> Unit, onBack: () -> Unit) {
 }
 
 /**
- * The Pro screen with its trial: without a session it asks for sign-in ([onNeedLogin]) and, back
- * from it with [trialPending], starts the trial by itself. Success or 409 are shown on screen.
+ * The Pro screen with its trial and Play plans: without a session it asks for sign-in
+ * ([onNeedLogin] / [onPlanNeedsLogin]) and, back from it, continues by itself. A 401 on the
+ * trial sends the driver to sign in again.
  */
 @Composable
-private fun ProRoute(trialPending: Boolean, onNeedLogin: () -> Unit, onTrialStarted: () -> Unit, onBack: () -> Unit) {
-    val app = LocalContext.current.cuadre
+private fun ProRoute(
+    trialPending: Boolean,
+    planPending: String?,
+    onNeedLogin: () -> Unit,
+    onPlanNeedsLogin: (String) -> Unit,
+    onPlanStarted: () -> Unit,
+    onTrialStarted: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val app = context.cuadre
     val entitlement by app.entitlement.collectAsState()
     val session by app.account.session.collectAsState()
+    val offers by app.billing.offers.collectAsState()
+    val billingMessage by app.billing.message.collectAsState()
     var busy by remember { mutableStateOf(false) }
-    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    var trialMessage by remember { mutableStateOf<ProMessage?>(null) }
     val scope = rememberCoroutineScope()
     val startTrial: suspend () -> Unit = start@{
         val token = app.account.session.value?.token ?: return@start
         busy = true
-        message = null
+        trialMessage = null
         try {
             val r = withContext(Dispatchers.IO) { CuadreApi().startTrial(token) }
             app.applyEntitlement(r)
             // A 409 means our cached "trial available" was stale.
             if (r is CuadreApi.Result.Rejected && r.status == 409) app.refreshEntitlement()
-            message = ProStatus.trialMessage(r)
+            trialMessage = ProStatus.trialMessage(r)
+            if (ProStatus.needsLogin(r)) onNeedLogin()
         } finally {
             busy = false
         }
+    }
+    val buy = { offer: Offer ->
+        trialMessage = null
+        (context as? Activity)?.let { app.billing.launch(it, offer) }
     }
     LaunchedEffect(trialPending, session != null) {
         if (trialPending && session != null) {
@@ -502,12 +532,20 @@ private fun ProRoute(trialPending: Boolean, onNeedLogin: () -> Unit, onTrialStar
             scope.launch { startTrial() }
         }
     }
+    LaunchedEffect(planPending, session != null, offers) {
+        if (planPending != null && session != null) {
+            onPlanStarted()
+            offers.firstOrNull { it.basePlanId == planPending }?.let { buy(it) }
+        }
+    }
+    val shown = if (session == null) Entitlement.FREE else entitlement
     ProScreen(
-        entitlement = if (session == null) Entitlement.FREE else entitlement,
+        entitlement = shown,
         now = System.currentTimeMillis(),
         trialBusy = busy,
-        message = message,
-        plans = null, // Task A5 fills this with the Play Billing offers.
+        message = trialMessage ?: billingMessage,
+        offers = offers,
+        onPlan = { if (session == null) onPlanNeedsLogin(it.basePlanId) else buy(it) },
         onTrial = {
             if (session == null) onNeedLogin() else if (!busy) scope.launch { startTrial() }
         },

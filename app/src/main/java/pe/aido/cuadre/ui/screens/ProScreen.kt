@@ -3,6 +3,7 @@ package pe.aido.cuadre.ui.screens
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -13,7 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import pe.aido.cuadre.account.Entitlement
+import pe.aido.cuadre.account.ProMessage
 import pe.aido.cuadre.account.ProStatus
+import pe.aido.cuadre.billing.BillingRules
+import pe.aido.cuadre.billing.Offer
+import pe.aido.cuadre.ui.components.OutlineButton
 import pe.aido.cuadre.ui.components.BackLink
 import pe.aido.cuadre.ui.components.Notice
 import pe.aido.cuadre.ui.components.PrimaryButton
@@ -22,8 +27,8 @@ import pe.aido.cuadre.ui.theme.Cuadre
 
 /**
  * Cuadre Pro: what it gives, the plan today, the 7-day trial when it's still available, and the
- * subscription buttons. [plans] holds those buttons (filled from Play Billing's prices); null
- * while there are no offers yet.
+ * subscription buttons with Play's prices. Without [offers] (no Play product, or the server
+ * can't verify yet) only the trial and "Pronto podrás suscribirte aquí" show.
  */
 @Composable
 fun ProScreen(
@@ -31,14 +36,16 @@ fun ProScreen(
     now: Long,
     trialBusy: Boolean,
     /** Result of the last trial attempt, if any. */
-    message: String?,
-    plans: (@Composable () -> Unit)?,
+    message: ProMessage?,
+    offers: List<Offer>,
+    onPlan: (Offer) -> Unit,
     onTrial: () -> Unit,
     onBack: () -> Unit,
 ) {
     val c = Cuadre.colors
     val t = Cuadre.type
     val isPro = entitlement.isPro(now)
+    val show = BillingRules.visibility(entitlement, now, hasOffers = offers.isNotEmpty())
     Column(
         Modifier
             .fillMaxSize()
@@ -57,18 +64,23 @@ fun ProScreen(
 
         message?.let {
             Spacer(Modifier.height(16.dp))
-            Notice(it, color = if (it.startsWith("Listo")) c.paid else c.stale)
+            Notice(it.text, color = if (it.success) c.paid else c.stale)
         }
 
-        if (entitlement.trialAvailable && !isPro) {
+        if (show.trial) {
             Spacer(Modifier.height(28.dp))
             PrimaryButton(if (trialBusy) "Activando…" else "Probar 7 días gratis", onTrial, enabled = !trialBusy)
         }
 
-        if (!isPro) {
+        if (show.plans) {
+            offers.forEach { offer ->
+                Spacer(Modifier.height(12.dp))
+                OutlineButton(offer.label, { onPlan(offer) }, Modifier.fillMaxWidth())
+            }
+        }
+        if (show.placeholder) {
             Spacer(Modifier.height(24.dp))
-            if (plans != null) plans()
-            else Text("Pronto podrás suscribirte aquí", style = t.secondary, color = c.inkMuted)
+            Text("Pronto podrás suscribirte aquí", style = t.secondary, color = c.inkMuted)
         }
         Spacer(Modifier.height(32.dp))
     }

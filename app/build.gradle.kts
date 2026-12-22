@@ -79,6 +79,7 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.8.4")
 
     // Credential Manager: "Continuar con Google" and saved passwords (password manager).
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")

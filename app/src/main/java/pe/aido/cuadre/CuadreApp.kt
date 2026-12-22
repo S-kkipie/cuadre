@@ -14,6 +14,7 @@ import pe.aido.cuadre.account.Account
 import pe.aido.cuadre.account.Entitlement
 import pe.aido.cuadre.account.EntitlementState
 import pe.aido.cuadre.account.PrefsEntitlementStorage
+import pe.aido.cuadre.billing.PlayBilling
 import pe.aido.cuadre.sync.CuadreApi
 import pe.aido.cuadre.alerts.PaymentAlerts
 import pe.aido.cuadre.alerts.PaymentVoice
@@ -54,7 +55,7 @@ class CuadreApp : Application() {
         // Signing out (or a dead session) drops back to Gratis and forgets the cached plan.
         appScope.launch { account.session.collect { if (it == null) entitlementState.reset() else entitlementState.switchTo(it.email) } }
         // A sign-in after launch brings its plan (the launch itself is refreshed by MainActivity).
-        appScope.launch { account.session.drop(1).collect { if (it != null) refreshEntitlement() } }
+        appScope.launch { account.session.drop(1).collect { if (it != null) { refreshEntitlement(); billing.restore() } } }
         // Installs from before the first-screen choice: infer the mode they were already using.
         if (prefs.mode.value == null) {
             when {
@@ -66,6 +67,9 @@ class CuadreApp : Application() {
         // FCM tokens rotate; re-announce ours to the store on every start while linked.
         if (storesEnabled && storeLink.link.value != null) PushRegisterWorker.enqueue(this)
     }
+
+    /** Google Play subscription; started by MainActivity on every start. */
+    val billing: PlayBilling by lazy { PlayBilling(this) }
 
     val storeLink: StoreLink by lazy { StoreLink(this) }
     val account: Account by lazy { Account(this) }
