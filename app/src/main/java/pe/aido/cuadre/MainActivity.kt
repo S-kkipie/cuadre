@@ -42,6 +42,8 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import pe.aido.cuadre.data.UseMode
+import pe.aido.cuadre.data.effective
 import pe.aido.cuadre.sync.CuadreApi
 import pe.aido.cuadre.core.ConfirmationPolicy
 import pe.aido.cuadre.core.IncomeCsv
@@ -73,7 +75,6 @@ import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
     private val setup = mutableStateOf(SetupState(false, true, emptyList()))
-    /** A newer web build than this one, when installed from the web (Play updates on its own). */
     private val dayStart = mutableLongStateOf(startOfToday())
 
     private val requestNotifications =
@@ -213,6 +214,9 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
     var deleting by remember { mutableStateOf<ConfirmedPayment?>(null) }
 
     val onboarded by app.prefs.onboarded.collectAsState()
+    // Stores are hidden: every saved mode (OWNER, WORKER) runs as LOCAL; the saved value stays.
+    val mode by app.prefs.mode.collectAsState()
+    val runMode = mode.effective()
     val tillMode by app.prefs.tillMode.collectAsState()
     val voice by app.prefs.voice.collectAsState()
     val listenerConnected by app.prefs.listenerConnected.collectAsState()
@@ -247,11 +251,11 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
             )
         }
 
-        // Stores are hidden: any saved mode runs as a single phone, so no sign-in or store code here.
+        // Only the single-phone flow exists for now: no sign-in or store code screens.
         when {
             !onboarded && !welcomed -> WelcomeScreen(onStart = { welcomed = true })
             !onboarded -> Box(Modifier.statusBarsPadding()) { setupScreen() }
-            else -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            runMode == UseMode.LOCAL -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Box(Modifier.weight(1f)) {
                     when (tab) {
                         Tab.Hoy -> TodayScreen(

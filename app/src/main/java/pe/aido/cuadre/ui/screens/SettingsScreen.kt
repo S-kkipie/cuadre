@@ -30,8 +30,9 @@ import pe.aido.cuadre.ui.components.SidePadding
 import pe.aido.cuadre.ui.theme.Cuadre
 
 /**
- * Ajustes, grouped by what the user came to do: how payments are announced, what keeps capture working, and privacy. Every action is the same outlined button,
- * named for its outcome; status reads as text, never as a button.
+ * Ajustes, grouped by what the user came to do: how payments are announced, what keeps capture
+ * working, and privacy. Every action is the same outlined button, named for its outcome; status
+ * reads as text, never as a button.
  */
 @Composable
 fun SettingsScreen(
