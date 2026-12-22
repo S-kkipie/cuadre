@@ -29,8 +29,8 @@ import java.util.Locale
  * came through the notification listener (or the debug simulator), so nothing a customer
  * shows on their own screen can trigger it.
  *
- * App visible (till mode): queue it for the full-screen confirmation.
- * App in background: high-importance notification with Cuadre's own sound; tapping opens the app.
+ * App visible and driving mode on: queue it for the full-screen confirmation.
+ * Otherwise: high-importance notification with Cuadre's own sound; tapping opens the app.
  */
 class PaymentAlerts(
     private val context: Context,
@@ -53,7 +53,10 @@ class PaymentAlerts(
     fun onScreenStopped() { visibleScreens.updateAndGet { (it - 1).coerceAtLeast(0) } }
 
     fun announce(payment: ConfirmedPayment) {
-        if (uiVisible) _pending.update { it + payment } else postNotification(payment)
+        when (AlertRoute.of(uiVisible, prefs.tillMode.value)) {
+            AlertRoute.FULL_SCREEN -> _pending.update { it + payment }
+            AlertRoute.NOTIFICATION -> postNotification(payment)
+        }
         // Speak only fresh payments: a late, batch-delivered one must not sound like "just now".
         val e = payment.event
         if (prefs.voice.value && ConfirmationPolicy.isFresh(e.postedAtMillis, System.currentTimeMillis())) {

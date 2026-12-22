@@ -70,6 +70,13 @@ fun ConfirmationScreen(payment: ConfirmedPayment, queued: Int, onDismiss: () -> 
     LaunchedEffect(payment.id) {
         if (ConfirmationPolicy.isFresh(e.postedAtMillis, System.currentTimeMillis())) playConfirmation(context)
     }
+    // Nobody taps it while driving: close by itself unless more payments are waiting behind it.
+    LaunchedEffect(payment.id, queued) {
+        if (queued == 0) {
+            delay(10_000)
+            onDismiss()
+        }
+    }
     BackHandler(onBack = onDismiss)
 
     // Entrance per payment: the amount rises and settles (not from nothing: 0.94 + fade).
