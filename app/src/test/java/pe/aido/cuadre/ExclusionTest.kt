@@ -2,6 +2,7 @@ package pe.aido.cuadre
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import pe.aido.cuadre.core.DailyHistory
 import pe.aido.cuadre.core.Exclusion
@@ -43,7 +44,7 @@ class ExclusionTest {
     @Test fun excludedNotInIncomeCsv() {
         val csv = IncomeCsv.build(payments, lima)
         assertFalse(csv.contains("50.00"))
-        assert(csv.contains("20.00"))
+        assertTrue(csv.contains("20.00"))
     }
 
     @Test fun excludedStaysInItsDay() {
