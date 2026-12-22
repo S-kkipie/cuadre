@@ -19,7 +19,7 @@ Es un prototipo: se busca validar que pagan, no construir la plataforma final.
 ## No-objetivos
 
 - Tiendas, multi-celular, panel del dueño (quedan apagados).
-- Culqi u otra pasarela automática (Yape manual basta para validar).
+- Pasarelas distintas de Play Billing y Culqi.
 - Reportes/historial como producto de pago (no es lo que valoran).
 - iOS.
 
