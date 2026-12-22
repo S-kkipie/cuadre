@@ -320,7 +320,7 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
                 LoginRoute(onDone = { loginOpen = false }, onBack = leave)
             }
             proOpen -> {
-                BackHandler { proOpen = false }
+                BackHandler { proOpen = false; app.billing.clearMessage() }
                 ProRoute(
                     trialPending = trialPending,
                     planPending = planPending,
@@ -328,7 +328,7 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
                     onPlanNeedsLogin = { planPending = it; loginOpen = true },
                     onPlanStarted = { planPending = null },
                     onTrialStarted = { trialPending = false },
-                    onBack = { proOpen = false },
+                    onBack = { proOpen = false; app.billing.clearMessage() },
                 )
             }
             else -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -523,7 +523,7 @@ private fun ProRoute(
     }
     val buy = { offer: Offer ->
         trialMessage = null
-        (context as? Activity)?.let { app.billing.launch(it, offer) }
+        (context as? Activity)?.let { app.billing.launch(it, offer) } ?: false
     }
     LaunchedEffect(trialPending, session != null) {
         if (trialPending && session != null) {
@@ -534,13 +534,15 @@ private fun ProRoute(
     }
     LaunchedEffect(planPending, session != null, offers) {
         if (planPending != null && session != null) {
-            onPlanStarted()
-            offers.firstOrNull { it.basePlanId == planPending }?.let { buy(it) }
+            // Cleared only once Play's sheet opened; until then the offers may still be loading.
+            val offer = offers.firstOrNull { it.basePlanId == planPending }
+            if (offer != null && buy(offer)) onPlanStarted()
         }
     }
     val shown = if (session == null) Entitlement.FREE else entitlement
     ProScreen(
         entitlement = shown,
+        signedIn = session != null,
         now = System.currentTimeMillis(),
         trialBusy = busy,
         message = trialMessage ?: billingMessage,

@@ -45,6 +45,14 @@ class EntitlementTest {
         assertEquals(pro, storage.saved)
     }
 
+    @Test fun `trial and verify answers keep the known playBilling`() {
+        val storage = FakeStorage(Entitlement(null, null, true, playBilling = true))
+        val state = EntitlementState(storage, ana.email)
+        state.apply(CuadreApi.Result.Ok(pro), ana, ana, keepPlayBilling = true)
+        assertEquals(pro.copy(playBilling = true), state.current.value)
+        assertEquals(pro.copy(playBilling = true), storage.saved)
+    }
+
     @Test fun `network errors and rejections keep the cache`() {
         val storage = FakeStorage(pro)
         val state = EntitlementState(storage, ana.email)

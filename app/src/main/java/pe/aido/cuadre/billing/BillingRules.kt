@@ -60,9 +60,22 @@ object BillingRules {
 
     data class Visibility(val trial: Boolean, val plans: Boolean, val placeholder: Boolean)
 
-    /** What the Pro screen shows: nothing to buy while Pro; plans only when Play gave offers. */
-    fun visibility(e: Entitlement, now: Long, hasOffers: Boolean): Visibility {
+    /**
+     * What the Pro screen shows: nothing to buy while Pro; plans only signed in, when the server can
+     * verify Play purchases ([Entitlement.playBilling]) and Play gave offers. Else the placeholder.
+     */
+    fun visibility(e: Entitlement, now: Long, signedIn: Boolean, hasOffers: Boolean): Visibility {
         val free = !e.isPro(now)
-        return Visibility(trial = free && e.trialAvailable, plans = free && hasOffers, placeholder = free && !hasOffers)
+        val plans = free && signedIn && e.playBilling && hasOffers
+        return Visibility(trial = free && e.trialAvailable, plans = plans, placeholder = free && !plans)
     }
+
+    /** A purchase token is verified at most once per process. */
+    fun shouldHandle(purchaseToken: String, handled: Set<String>): Boolean = purchaseToken !in handled
+
+    /** False when the purchase carries another account's id: leave it for that account. */
+    fun belongsTo(purchaseAccountId: String?, email: String): Boolean =
+        purchaseAccountId == null || purchaseAccountId == obfuscatedAccountId(email)
+
+    val LAUNCH_FAILED = ProMessage("No pudimos abrir el pago. Intenta otra vez.")
 }

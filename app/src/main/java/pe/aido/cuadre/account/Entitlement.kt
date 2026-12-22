@@ -7,8 +7,11 @@ import kotlinx.coroutines.flow.StateFlow
 import pe.aido.cuadre.sync.CuadreApi
 import pe.aido.cuadre.sync.SyncCodec
 
-/** What the account's plan allows. [untilMillis] is when Pro ends; Pro is computed locally from it. */
-data class Entitlement(val untilMillis: Long?, val source: String?, val trialAvailable: Boolean) {
+/**
+ * What the account's plan allows. [untilMillis] is when Pro ends; Pro is computed locally from it.
+ * [playBilling]: the server can verify Google Play purchases (only then the app sells plans).
+ */
+data class Entitlement(val untilMillis: Long?, val source: String?, val trialAvailable: Boolean, val playBilling: Boolean = false) {
     fun isPro(now: Long): Boolean = (untilMillis ?: 0) > now
 
     companion object {
@@ -32,6 +35,7 @@ class PrefsEntitlementStorage(private val sp: SharedPreferences) : EntitlementSt
             untilMillis = if (sp.contains("until")) sp.getLong("until", 0) else null,
             source = sp.getString("source", null),
             trialAvailable = sp.getBoolean("trialAvailable", true),
+            playBilling = sp.getBoolean("playBilling", false),
         )
     }
 
@@ -42,6 +46,7 @@ class PrefsEntitlementStorage(private val sp: SharedPreferences) : EntitlementSt
             e.untilMillis?.let { putLong("until", it) }
             e.source?.let { putString("source", it) }
             putBoolean("trialAvailable", e.trialAvailable)
+            putBoolean("playBilling", e.playBilling)
         }.apply()
     }
 
@@ -58,12 +63,14 @@ class EntitlementState(private val storage: EntitlementStorage, email: String?) 
     /**
      * Applies the server's answer for [owner]. Dropped unless [owner] is still the signed-in
      * [current] session (a sign-out or account switch during the request must not resurrect a plan).
-     * Anything but Ok leaves the cache alone.
+     * Anything but Ok leaves the cache alone. [keepPlayBilling]: the answer (trial, purchase
+     * verify) doesn't carry `playBilling`, so the one we knew stays.
      */
-    fun apply(result: CuadreApi.Result<Entitlement>, owner: SyncCodec.Session, current: SyncCodec.Session?) {
+    fun apply(result: CuadreApi.Result<Entitlement>, owner: SyncCodec.Session, current: SyncCodec.Session?, keepPlayBilling: Boolean = false) {
         if (result !is CuadreApi.Result.Ok || current?.token != owner.token) return
-        storage.save(result.value, owner.email)
-        _current.value = result.value
+        val e = if (keepPlayBilling) result.value.copy(playBilling = _current.value.playBilling) else result.value
+        storage.save(e, owner.email)
+        _current.value = e
     }
 
     /** The signed-in account changed: show its cached plan, or Gratis. */

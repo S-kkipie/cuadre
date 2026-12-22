@@ -71,6 +71,7 @@ object SyncCodec {
             untilMillis = if (r.isNull("until")) null else r.getLong("until"),
             source = r.optNullable("source"),
             trialAvailable = r.optBoolean("trialAvailable", false),
+            playBilling = r.optBoolean("playBilling", false),
         )
     }
 

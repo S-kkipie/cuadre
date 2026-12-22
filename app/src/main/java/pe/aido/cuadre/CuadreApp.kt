@@ -96,7 +96,7 @@ class CuadreApp : Application() {
     /** Stores a plan the server just returned (trial started, purchase verified). */
     fun applyEntitlement(result: CuadreApi.Result<Entitlement>) {
         val session = account.session.value ?: return
-        entitlementState.apply(result, session, session)
+        entitlementState.apply(result, session, session, keepPlayBilling = true)
     }
 
     /** Store a parsed event and, if the core confirms it as a new payment, announce and share it. */

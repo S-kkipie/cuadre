@@ -99,6 +99,13 @@ class SyncCodecTest {
         assertEquals(1790000000000L, e.untilMillis)
         assertEquals("trial", e.source)
         assertEquals(false, e.trialAvailable)
+        assertEquals(false, e.playBilling) // absent → off
+    }
+
+    @Test
+    fun `entitlement reads playBilling`() {
+        val e = SyncCodec.parseEntitlement("""{"response":{"pro":false,"until":null,"source":null,"trialAvailable":true,"playBilling":true}}""")
+        assertEquals(true, e.playBilling)
     }
 
     @Test

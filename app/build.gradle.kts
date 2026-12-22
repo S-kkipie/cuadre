@@ -79,10 +79,12 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.8.4")
 
     // Credential Manager: "Continuar con Google" and saved passwords (password manager).
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
+    // Google Play Billing: the Pro subscription.
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303") // real org.json on the JVM (Android's is a stub)

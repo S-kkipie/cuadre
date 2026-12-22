@@ -33,6 +33,7 @@ import pe.aido.cuadre.ui.theme.Cuadre
 @Composable
 fun ProScreen(
     entitlement: Entitlement,
+    signedIn: Boolean,
     now: Long,
     trialBusy: Boolean,
     /** Result of the last trial attempt, if any. */
@@ -45,7 +46,7 @@ fun ProScreen(
     val c = Cuadre.colors
     val t = Cuadre.type
     val isPro = entitlement.isPro(now)
-    val show = BillingRules.visibility(entitlement, now, hasOffers = offers.isNotEmpty())
+    val show = BillingRules.visibility(entitlement, now, signedIn = signedIn, hasOffers = offers.isNotEmpty())
     Column(
         Modifier
             .fillMaxSize()

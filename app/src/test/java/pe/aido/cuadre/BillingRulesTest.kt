@@ -70,22 +70,49 @@ class BillingRulesTest {
         assertEquals("bfaa1003180927e252b233a65968c0428be5e5019045b86694516211faa6356a", id)
     }
 
-    // Pro screen visibility.
-    @Test fun freeWithOffersShowsTrialAndPlans() {
-        val v = BillingRules.visibility(Entitlement.FREE, 0, hasOffers = true)
+    // Pro screen visibility: plans only signed in, with Play verification on and offers from Play.
+    private val sellable = Entitlement(null, null, true, playBilling = true)
+
+    @Test fun signedInWithPlayBillingAndOffersShowsPlans() {
+        val v = BillingRules.visibility(sellable, 0, signedIn = true, hasOffers = true)
         assertTrue(v.trial); assertTrue(v.plans); assertFalse(v.placeholder)
     }
 
+    @Test fun signedOutShowsTrialAndPlaceholder() {
+        val v = BillingRules.visibility(sellable, 0, signedIn = false, hasOffers = true)
+        assertTrue(v.trial); assertFalse(v.plans); assertTrue(v.placeholder)
+    }
+
+    @Test fun serverWithoutPlayBillingShowsPlaceholder() {
+        val v = BillingRules.visibility(Entitlement(null, null, true, playBilling = false), 0, signedIn = true, hasOffers = true)
+        assertFalse(v.plans); assertTrue(v.placeholder)
+    }
+
     @Test fun noOffersShowsPlaceholder() {
-        val v = BillingRules.visibility(Entitlement.FREE, 0, hasOffers = false)
+        val v = BillingRules.visibility(sellable, 0, signedIn = true, hasOffers = false)
         assertTrue(v.trial); assertFalse(v.plans); assertTrue(v.placeholder)
     }
 
     @Test fun usedTrialHidesTrial() =
-        assertFalse(BillingRules.visibility(Entitlement(null, null, false), 0, hasOffers = true).trial)
+        assertFalse(BillingRules.visibility(Entitlement(null, null, false, playBilling = true), 0, signedIn = true, hasOffers = true).trial)
 
     @Test fun proHidesEverything() {
-        val v = BillingRules.visibility(Entitlement(10, "play", true), 5, hasOffers = true)
+        val v = BillingRules.visibility(Entitlement(10, "play", true, playBilling = true), 5, signedIn = true, hasOffers = true)
         assertFalse(v.trial); assertFalse(v.plans); assertFalse(v.placeholder)
+    }
+
+    // One purchase token is verified once per process (no double verify, no second "Listo").
+    @Test fun handlesEachTokenOnce() {
+        assertTrue(BillingRules.shouldHandle("t1", emptySet()))
+        assertFalse(BillingRules.shouldHandle("t1", setOf("t1")))
+        assertTrue(BillingRules.shouldHandle("t2", setOf("t1")))
+    }
+
+    // A purchase made for another account on this phone is left alone (never verified or acknowledged here).
+    @Test fun purchaseBelongsToCurrentAccount() {
+        val mine = BillingRules.obfuscatedAccountId("ana@x.pe")
+        assertTrue(BillingRules.belongsTo(mine, "Ana@x.pe"))
+        assertTrue(BillingRules.belongsTo(null, "ana@x.pe")) // bought without an id: the server decides
+        assertFalse(BillingRules.belongsTo(BillingRules.obfuscatedAccountId("luis@x.pe"), "ana@x.pe"))
     }
 }
