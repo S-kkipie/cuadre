@@ -4,6 +4,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import pe.aido.cuadre.core.Exclusion
+import pe.aido.cuadre.core.ExclusionReason
 import pe.aido.cuadre.core.VerificationEngine
 import pe.aido.cuadre.core.VerificationEngine.ConfirmedPayment
 import pe.aido.cuadre.domain.PaymentDirection
@@ -45,6 +47,13 @@ class PaymentRepository(private val dao: PaymentDao) {
     /** True if a cash entry was removed. Yape/Plin payments are never deletable. */
     suspend fun deleteCash(id: String): Boolean = dao.deleteCash(id) > 0
 
+    /** "No es un cobro": keeps the payment, stops counting it. Blank note → null. */
+    suspend fun exclude(id: String, reason: ExclusionReason, note: String?, atMillis: Long) =
+        dao.setExcluded(id, reason.name, note?.trim()?.ifEmpty { null }, atMillis)
+
+    /** Undo [exclude]: the payment counts again. */
+    suspend fun restore(id: String) = dao.setExcluded(id, null, null, null)
+
     /**
      * A payment another phone of the store confirmed. Same id as on that phone, so a push that
      * arrives twice — or a payment this phone also captured — is stored once. Never re-uploaded.
@@ -81,6 +90,13 @@ private fun PaymentEntity.toConfirmed() = ConfirmedPayment(
         securityCode = securityCode,
     ),
     fromDevice = sourceDevice,
+    excluded = excludedReason?.let { name ->
+        Exclusion(
+            reason = ExclusionReason.entries.firstOrNull { it.name == name } ?: ExclusionReason.OTHER,
+            note = excludedNote,
+            atMillis = excludedAt ?: 0L,
+        )
+    },
 )
 
 private fun ConfirmedPayment.toEntity() = PaymentEntity(
@@ -92,4 +108,7 @@ private fun ConfirmedPayment.toEntity() = PaymentEntity(
     rawText = event.rawText,
     securityCode = event.securityCode,
     sourceDevice = fromDevice,
+    excludedReason = excluded?.reason?.name,
+    excludedNote = excluded?.note,
+    excludedAt = excluded?.atMillis,
 )

@@ -5,7 +5,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Groups confirmed payments into business days (local calendar days), newest first. */
+/** Groups confirmed payments into business days (local calendar days), newest first.
+ * Excluded payments stay listed in their day but add to neither total nor count. */
 object DailyHistory {
 
     data class Day(val date: LocalDate, val total: Double, val count: Int)
@@ -13,6 +14,6 @@ object DailyHistory {
     fun byDay(payments: List<ConfirmedPayment>, zone: ZoneId): List<Day> =
         payments
             .groupBy { Instant.ofEpochMilli(it.event.postedAtMillis).atZone(zone).toLocalDate() }
-            .map { (date, list) -> Day(date, VerificationEngine.total(list), list.size) }
+            .map { (date, list) -> Day(date, VerificationEngine.total(list), list.count { it.excluded == null }) }
             .sortedByDescending { it.date }
 }

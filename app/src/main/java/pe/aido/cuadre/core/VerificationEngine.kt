@@ -22,6 +22,8 @@ object VerificationEngine {
         val event: PaymentEvent,
         /** Name of the store phone that captured it ("Caja 2"); null when captured on this one. */
         val fromDevice: String? = null,
+        /** Marked "No es un cobro": shown struck through, never counted. */
+        val excluded: Exclusion? = null,
     )
 
     /** Accept an incoming event unless it duplicates one already confirmed. */
@@ -52,9 +54,9 @@ object VerificationEngine {
 
     /** Daily close: total confirmed income, broken down by wallet. */
     fun dailyClose(payments: List<ConfirmedPayment>): Map<Wallet, Double> =
-        payments.groupBy { it.event.wallet }
+        payments.filter { it.excluded == null }.groupBy { it.event.wallet }
             .mapValues { (_, list) -> list.sumOf { it.event.amount } }
 
     fun total(payments: List<ConfirmedPayment>): Double =
-        payments.sumOf { it.event.amount }
+        payments.filter { it.excluded == null }.sumOf { it.event.amount }
 }

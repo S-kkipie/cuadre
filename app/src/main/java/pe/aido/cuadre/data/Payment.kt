@@ -26,6 +26,10 @@ data class PaymentEntity(
     @ColumnInfo(defaultValue = "1") val synced: Boolean = false,
     /** Store phone that captured it, for payments received from the store (schema v5). */
     val sourceDevice: String? = null,
+    /** "No es un cobro" (schema v6): [pe.aido.cuadre.core.ExclusionReason] name, null = counts. */
+    val excludedReason: String? = null,
+    val excludedNote: String? = null,
+    val excludedAt: Long? = null,
 )
 
 @Dao
@@ -37,7 +41,7 @@ interface PaymentDao {
     @Query("SELECT * FROM payments WHERE postedAtMillis BETWEEN :from AND :to ORDER BY postedAtMillis DESC")
     suspend fun between(from: Long, to: Long): List<PaymentEntity>
 
-    @Query("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE postedAtMillis BETWEEN :from AND :to")
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE postedAtMillis BETWEEN :from AND :to AND excludedReason IS NULL")
     suspend fun totalBetween(from: Long, to: Long): Double
 
     /** Live view for the UI; re-emits whenever a payment is inserted. */
@@ -57,6 +61,10 @@ interface PaymentDao {
     /** Payments received before v5 have no phone name; fill it in when the store resends them. */
     @Query("UPDATE payments SET sourceDevice = :device WHERE id = :id AND sourceDevice IS NULL")
     suspend fun setSourceDevice(id: String, device: String)
+
+    /** Mark as "No es un cobro" (reason non-null) or restore it (all null). The payment itself stays. */
+    @Query("UPDATE payments SET excludedReason = :reason, excludedNote = :note, excludedAt = :at WHERE id = :id")
+    suspend fun setExcluded(id: String, reason: String?, note: String?, at: Long?)
 
     /**
      * Only hand-entered cash can be deleted. Listener-proven Yape/Plin payments are immutable,
@@ -89,7 +97,7 @@ interface DayCloseDao {
     suspend fun latest(): DayCloseEntity?
 }
 
-@Database(entities = [PaymentEntity::class, DayCloseEntity::class], version = 5, exportSchema = false)
+@Database(entities = [PaymentEntity::class, DayCloseEntity::class], version = 6, exportSchema = false)
 abstract class CuadreDatabase : RoomDatabase() {
     abstract fun paymentDao(): PaymentDao
     abstract fun dayCloseDao(): DayCloseDao
@@ -124,5 +132,14 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
 val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE payments ADD COLUMN synced INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
+/** v5 -> v6: "No es un cobro". Every existing payment keeps counting. */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE payments ADD COLUMN excludedReason TEXT")
+        db.execSQL("ALTER TABLE payments ADD COLUMN excludedNote TEXT")
+        db.execSQL("ALTER TABLE payments ADD COLUMN excludedAt INTEGER")
     }
 }

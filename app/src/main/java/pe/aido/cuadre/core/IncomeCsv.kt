@@ -6,14 +6,14 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Income ledger as CSV (opens in Excel / Google Sheets) — for the merchant's accountant. */
+/** Income ledger as CSV, without payments marked "No es un cobro" (opens in Excel / Google Sheets) — for the merchant's accountant. */
 object IncomeCsv {
     private val date = DateTimeFormatter.ofPattern("yyyy-MM-dd")
     private val time = DateTimeFormatter.ofPattern("HH:mm")
 
     fun build(payments: List<ConfirmedPayment>, zone: ZoneId): String = buildString {
         append("fecha,hora,medio,pagador,monto,codigo")
-        payments.sortedBy { it.event.postedAtMillis }.forEach { p ->
+        payments.filter { it.excluded == null }.sortedBy { it.event.postedAtMillis }.forEach { p ->
             val e = p.event
             val at = Instant.ofEpochMilli(e.postedAtMillis).atZone(zone)
             append('\n')

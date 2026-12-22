@@ -61,7 +61,7 @@ import pe.aido.cuadre.ui.components.BottomNav
 import pe.aido.cuadre.ui.components.Tab
 import pe.aido.cuadre.ui.components.TextLink
 import pe.aido.cuadre.ui.screens.ConfirmationScreen
-import pe.aido.cuadre.ui.screens.DeleteCashDialog
+import pe.aido.cuadre.ui.screens.ExcludeDialog
 import pe.aido.cuadre.ui.screens.HistoryScreen
 import pe.aido.cuadre.ui.screens.SetupScreen
 import pe.aido.cuadre.ui.screens.SetupState
@@ -211,7 +211,7 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
     var tab by rememberSaveable { mutableStateOf(Tab.Hoy) }
     var privacyOpen by remember { mutableStateOf(false) }
     var welcomed by rememberSaveable { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<ConfirmedPayment?>(null) }
+    var excluding by remember { mutableStateOf<ConfirmedPayment?>(null) }
 
     val onboarded by app.prefs.onboarded.collectAsState()
     // Stores are hidden: every saved mode (OWNER, WORKER) runs as LOCAL; the saved value stays.
@@ -267,12 +267,19 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
                             onTillModeChange = app.prefs::setTillMode,
                             onOpenHistory = { tab = Tab.Historial },
                             onOpenSettings = { tab = Tab.Ajustes },
-                            onCashTap = { deleting = it },
+                            onPaymentTap = { excluding = it },
+                            onRestore = { p -> scope.launch { app.repository.restore(p.id) } },
                             debugAction = if (BuildConfig.DEBUG) {
                                 { TextLink("Simular yapeo (debug)", { scope.launch { DebugPayments.simulate(context) } }, muted = true) }
                             } else null,
                         )
-                        Tab.Historial -> HistoryScreen(all, closes = emptyList(), actions.exportMonth)
+                        Tab.Historial -> HistoryScreen(
+                            all,
+                            closes = emptyList(),
+                            onExportMonth = actions.exportMonth,
+                            onPaymentTap = { excluding = it },
+                            onRestore = { p -> scope.launch { app.repository.restore(p.id) } },
+                        )
                         Tab.Ajustes -> settingsScreen()
                     }
                 }
@@ -280,11 +287,14 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
             }
         }
 
-        deleting?.let { p ->
-            DeleteCashDialog(
+        excluding?.let { p ->
+            ExcludeDialog(
                 p,
-                onDelete = { scope.launch { app.repository.deleteCash(p.id) }; deleting = null },
-                onDismiss = { deleting = null },
+                onConfirm = { reason, note ->
+                    scope.launch { app.repository.exclude(p.id, reason, note, System.currentTimeMillis()) }
+                    excluding = null
+                },
+                onDismiss = { excluding = null },
             )
         }
 

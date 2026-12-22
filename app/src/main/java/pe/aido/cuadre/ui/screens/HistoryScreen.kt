@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CircleShape
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import pe.aido.cuadre.core.CashClose
 import pe.aido.cuadre.core.DailyHistory
 import pe.aido.cuadre.core.NuevoRus
+import pe.aido.cuadre.core.VerificationEngine
 import pe.aido.cuadre.core.VerificationEngine.ConfirmedPayment
 import pe.aido.cuadre.data.DayCloseEntity
 import pe.aido.cuadre.ui.components.Amount
@@ -58,6 +60,8 @@ fun HistoryScreen(
     payments: List<ConfirmedPayment>,
     closes: List<DayCloseEntity>,
     onExportMonth: (YearMonth) -> Unit,
+    onPaymentTap: (ConfirmedPayment) -> Unit,
+    onRestore: (ConfirmedPayment) -> Unit,
 ) {
     val c = Cuadre.colors
     val t = Cuadre.type
@@ -144,7 +148,7 @@ fun HistoryScreen(
                 Spacer(Modifier.height(16.dp))
                 Text(day.longDay(), style = t.title, color = c.ink)
                 Spacer(Modifier.height(8.dp))
-                Amount(dayPayments.sumOf { it.event.amount }, t.amountTotal, c.ink)
+                Amount(VerificationEngine.total(dayPayments), t.amountTotal, c.ink)
                 if (close != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -157,7 +161,11 @@ fun HistoryScreen(
                 Hairline()
             }
             items(dayPayments, key = { it.id }) { p ->
-                PaymentRow(p)
+                PaymentRow(
+                    p,
+                    Modifier.clickable { if (p.excluded == null) onPaymentTap(p) else onRestore(p) },
+                    onRestore = { onRestore(p) },
+                )
                 Hairline()
             }
         }

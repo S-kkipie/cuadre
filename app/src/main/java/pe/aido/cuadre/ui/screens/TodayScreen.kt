@@ -64,7 +64,8 @@ fun TodayScreen(
     onTillModeChange: (Boolean) -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
-    onCashTap: (ConfirmedPayment) -> Unit,
+    onPaymentTap: (ConfirmedPayment) -> Unit,
+    onRestore: (ConfirmedPayment) -> Unit,
     debugAction: (@Composable () -> Unit)? = null,
 ) {
     val c = Cuadre.colors
@@ -131,7 +132,7 @@ fun TodayScreen(
             ) { total -> Amount(total, t.amountTotal, c.ink) }
             Spacer(Modifier.height(4.dp))
             Text(
-                if (payments.size == 1) "1 pago" else "${payments.size} pagos",
+                payments.count { it.excluded == null }.let { n -> if (n == 1) "1 pago" else "$n pagos" },
                 style = t.secondary,
                 color = c.inkMuted,
             )
@@ -178,10 +179,14 @@ fun TodayScreen(
         }
 
         items(payments, key = { it.id }) { p ->
-            val isCash = p.event.wallet == Wallet.EFECTIVO
             // New payments slide into place instead of popping in.
             Column(Modifier.animateItem(fadeInSpec = tween(260), placementSpec = tween(320, easing = EaseOutStrong))) {
-                PaymentRow(p, if (isCash) Modifier.clickable { onCashTap(p) } else Modifier)
+                // Tap: "No es un cobro"; an excluded row taps back to counting ("Deshacer").
+                PaymentRow(
+                    p,
+                    Modifier.clickable { if (p.excluded == null) onPaymentTap(p) else onRestore(p) },
+                    onRestore = { onRestore(p) },
+                )
                 Hairline()
             }
         }

@@ -14,6 +14,7 @@ import pe.aido.cuadre.data.MIGRATION_1_2
 import pe.aido.cuadre.data.MIGRATION_2_3
 import pe.aido.cuadre.data.MIGRATION_3_4
 import pe.aido.cuadre.data.MIGRATION_4_5
+import pe.aido.cuadre.data.MIGRATION_5_6
 import pe.aido.cuadre.data.PaymentRepository
 import pe.aido.cuadre.domain.PaymentEvent
 import pe.aido.cuadre.sync.StoreLink
@@ -29,7 +30,7 @@ class CuadreApp : Application() {
 
     val database: CuadreDatabase by lazy {
         Room.databaseBuilder(this, CuadreDatabase::class.java, "cuadre.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
     }
     val repository: PaymentRepository by lazy { PaymentRepository(database.paymentDao()) }

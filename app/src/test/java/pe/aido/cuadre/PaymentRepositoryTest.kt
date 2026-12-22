@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import pe.aido.cuadre.core.ExclusionReason
 import pe.aido.cuadre.data.PaymentDao
 import pe.aido.cuadre.data.PaymentEntity
 import pe.aido.cuadre.data.PaymentRepository
@@ -41,6 +42,9 @@ private class FakePaymentDao : PaymentDao {
     }
     override suspend fun setSourceDevice(id: String, device: String) {
         rows.value = rows.value.map { if (it.id == id && it.sourceDevice == null) it.copy(sourceDevice = device) else it }
+    }
+    override suspend fun setExcluded(id: String, reason: String?, note: String?, at: Long?) {
+        rows.value = rows.value.map { if (it.id == id) it.copy(excludedReason = reason, excludedNote = note, excludedAt = at) else it }
     }
     override suspend fun deleteCash(id: String): Int {
         val before = rows.value.size
@@ -150,5 +154,28 @@ class PaymentRepositoryTest {
         assertNotNull(repo.onEvent(yape(0L)))
         assertNull(repo.onEvent(yape(3 * 60 * 60_000L)))
         assertEquals(1, dao.rows.value.size)
+    }
+
+    @Test fun excludeThenRestore() = runTest {
+        val dao = FakePaymentDao()
+        val repo = PaymentRepository(dao)
+        val p = repo.onEvent(income(50.0, 1_000L))!!
+        repo.exclude(p.id, ExclusionReason.LOAN, null, 5L)
+        assertEquals("LOAN", dao.rows.value.single().excludedReason)
+        assertEquals(5L, dao.rows.value.single().excludedAt)
+        assertEquals(ExclusionReason.LOAN, repo.paymentsBetween(0, 2_000L).single().excluded?.reason)
+        repo.restore(p.id)
+        assertNull(dao.rows.value.single().excludedReason)
+        assertNull(repo.paymentsBetween(0, 2_000L).single().excluded)
+    }
+
+    @Test fun blankNoteStoredAsNull() = runTest {
+        val dao = FakePaymentDao()
+        val repo = PaymentRepository(dao)
+        val p = repo.onEvent(income(50.0, 1_000L))!!
+        repo.exclude(p.id, ExclusionReason.OTHER, "  ", 1L)
+        assertNull(dao.rows.value.single().excludedNote)
+        repo.exclude(p.id, ExclusionReason.OTHER, " mi hermano ", 2L)
+        assertEquals("mi hermano", dao.rows.value.single().excludedNote)
     }
 }

@@ -149,7 +149,11 @@ fun ListRow(
 
 /** One payment: payer and amount, then "Yape · 14:32 · cód. 418". */
 @Composable
-fun PaymentRow(payment: ConfirmedPayment, modifier: Modifier = Modifier) {
+/**
+ * One payment. Excluded ("No es un cobro") rows show name and amount struck through plus
+ * the reason and a "Deshacer" link when [onRestore] is given.
+ */
+fun PaymentRow(payment: ConfirmedPayment, modifier: Modifier = Modifier, onRestore: (() -> Unit)? = null) {
     val e = payment.event
     val c = Cuadre.colors
     val wallet = e.wallet.shortName
@@ -158,6 +162,8 @@ fun PaymentRow(payment: ConfirmedPayment, modifier: Modifier = Modifier) {
         .joinToString(" · ")
     val isCash = e.wallet == pe.aido.cuadre.domain.Wallet.EFECTIVO
     val unknownPayer = e.counterparty == null && !isCash
+    val excluded = payment.excluded
+    val strike = if (excluded != null) TextDecoration.LineThrough else TextDecoration.None
     Row(modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -166,14 +172,32 @@ fun PaymentRow(payment: ConfirmedPayment, modifier: Modifier = Modifier) {
                     e.counterparty != null -> displayName(e.counterparty)
                     else -> "Pagador no visible"
                 },
-                style = Cuadre.type.rowTitle.copy(fontStyle = if (unknownPayer) FontStyle.Italic else FontStyle.Normal),
-                color = if (unknownPayer) c.inkMuted else c.ink,
+                style = Cuadre.type.rowTitle.copy(
+                    fontStyle = if (unknownPayer) FontStyle.Italic else FontStyle.Normal,
+                    textDecoration = strike,
+                ),
+                color = if (unknownPayer || excluded != null) c.inkMuted else c.ink,
             )
             Spacer(Modifier.height(4.dp))
             Text(detail, style = Cuadre.type.secondary, color = c.inkMuted)
+            if (excluded != null) {
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val note = excluded.note?.let { " ($it)" }.orEmpty()
+                    Text("No es cobro: ${excluded.reason.label}$note", style = Cuadre.type.secondary, color = c.inkMuted)
+                    if (onRestore != null) {
+                        Text(" · ", style = Cuadre.type.secondary, color = c.inkMuted)
+                        TextLink("Deshacer", onRestore)
+                    }
+                }
+            }
         }
         Spacer(Modifier.width(16.dp))
-        Text(plainAmount(e.amount), style = Cuadre.type.rowAmount, color = c.ink)
+        Text(
+            plainAmount(e.amount),
+            style = Cuadre.type.rowAmount.copy(textDecoration = strike),
+            color = if (excluded != null) c.inkMuted else c.ink,
+        )
     }
 }
 
