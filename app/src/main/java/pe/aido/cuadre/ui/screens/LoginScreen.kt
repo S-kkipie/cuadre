@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
@@ -72,13 +73,16 @@ import pe.aido.cuadre.ui.components.pressableText
 import pe.aido.cuadre.ui.theme.Cuadre
 
 /**
- * Owner sign-in / sign-up. Google first (one tap, no password to forget), then email. The button is
+ * Account sign-in / sign-up (only needed for Pro). On open, [onSaved] offers the phone's saved
+ * logins in one system sheet; nothing saved → the form. Google first, then email. The button is
  * always pressable: a press with bad input marks the exact field and says why, instead of a dead
  * grey button that never explains itself. Each action returns an error message, or null when in.
  */
 @Composable
 fun LoginScreen(
     googleAvailable: Boolean,
+    /** Saved password or Google account from the password manager. Error text, or null (in, or nothing picked). */
+    onSaved: suspend () -> String?,
     onGoogle: suspend () -> String?,
     onEmail: suspend (signUp: Boolean, name: String, email: String, password: String) -> String?,
     /** Emails a reset link. Error text, or null when sent. */
@@ -94,13 +98,19 @@ fun LoginScreen(
     var password by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var tried by rememberSaveable { mutableStateOf(false) }
-    var busy by rememberSaveable { mutableStateOf<String?>(null) } // "google" | "email"
+    var busy by rememberSaveable { mutableStateOf<String?>(null) } // "google" | "email" | "forgot"
     // Bumped to run an action; the effect owns the coroutine so rotation doesn't double-submit.
     var googleRun by rememberSaveable { mutableIntStateOf(0) }
     var emailRun by rememberSaveable { mutableIntStateOf(0) }
     var forgotRun by rememberSaveable { mutableIntStateOf(0) }
     var sentTo by rememberSaveable { mutableStateOf<String?>(null) }
     var forgotTried by rememberSaveable { mutableStateOf(false) }
+    var savedAsked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (savedAsked) return@LaunchedEffect
+        savedAsked = true
+        error = onSaved() // the system sheet is modal, so no busy state here
+    }
     LaunchedEffect(forgotRun) {
         if (forgotRun == 0) return@LaunchedEffect
         busy = "forgot"
@@ -159,10 +169,10 @@ fun LoginScreen(
         Spacer(Modifier.height(8.dp))
         BackLink(onClick = onBack)
         Spacer(Modifier.height(16.dp))
-        Text(if (signUp) "Crea tu cuenta de dueño" else "Entra como dueño", style = t.title, color = c.ink)
+        Text(if (signUp) "Crea tu cuenta" else "Entra a tu cuenta", style = t.title, color = c.ink)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Con tu cuenta conectas los celulares de tu tienda y ves los pagos en la web.",
+            "Tu cuenta guarda tu plan Pro. Tus pagos se quedan en este celular.",
             style = t.body,
             color = c.inkMuted,
         )
@@ -184,9 +194,10 @@ fun LoginScreen(
                 label = "Tu nombre",
                 value = name,
                 onChange = { name = it; error = null },
-                placeholder = "Como te llaman en la tienda",
+                placeholder = "Cómo te llamas",
                 keyboard = KeyboardType.Text,
                 error = nameError,
+                contentType = ContentType.PersonFullName,
                 onNext = { focus.moveFocus(FocusDirection.Down) },
             )
             Spacer(Modifier.height(20.dp))
@@ -198,6 +209,7 @@ fun LoginScreen(
             placeholder = "tucorreo@gmail.com",
             keyboard = KeyboardType.Email,
             error = emailError,
+            contentType = ContentType.EmailAddress + ContentType.Username,
             onNext = { focus.moveFocus(FocusDirection.Down) },
         )
         Spacer(Modifier.height(20.dp))
@@ -208,6 +220,7 @@ fun LoginScreen(
             placeholder = if (signUp) "Mínimo 8 caracteres" else "Tu contraseña",
             keyboard = KeyboardType.Password,
             error = passwordError,
+            contentType = if (signUp) ContentType.NewPassword else ContentType.Password,
             secret = true,
             last = true,
             onNext = submit,

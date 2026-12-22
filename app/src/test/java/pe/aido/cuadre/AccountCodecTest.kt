@@ -55,4 +55,18 @@ class AccountCodecTest {
         assertNull(AuthMessages.of(CuadreApi.Result.Ok(Unit)))
         assertNull(SyncCodec.errorCode("<html>"))
     }
+
+    @Test
+    fun `account deletion explains each failure and is silent when done`() {
+        assertNull(AuthMessages.ofDelete(CuadreApi.Result.Ok(Unit)))
+        assertEquals(
+            "Tu sesión venció. Sal, vuelve a entrar e inténtalo otra vez.",
+            AuthMessages.ofDelete(CuadreApi.Result.Rejected(401)),
+        )
+        assertEquals("No se pudo eliminar la cuenta. Inténtalo otra vez.", AuthMessages.ofDelete(CuadreApi.Result.Rejected(500)))
+        assertEquals(
+            "Sin conexión. Revisa tu internet e inténtalo otra vez.",
+            AuthMessages.ofDelete(CuadreApi.Result.Failed("timeout")),
+        )
+    }
 }

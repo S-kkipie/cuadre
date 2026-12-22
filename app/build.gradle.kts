@@ -59,7 +59,7 @@ android {
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2024.09.03"))
+    implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.2")
@@ -78,9 +78,9 @@ dependencies {
     // Firebase drags in an old androidx.fragment; the permission request (ActivityResult API) needs >= 1.3.
     implementation("androidx.fragment:fragment-ktx:1.8.4")
 
-    // "Continuar con Google" via Credential Manager.
-    implementation("androidx.credentials:credentials:1.3.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    // Credential Manager: "Continuar con Google" and saved passwords (password manager).
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     testImplementation("junit:junit:4.13.2")

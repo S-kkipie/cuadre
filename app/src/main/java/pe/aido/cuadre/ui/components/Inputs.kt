@@ -26,6 +26,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +111,8 @@ fun TextInput(
     secret: Boolean = false,
     last: Boolean = false,
     maxLength: Int = 120,
+    /** What the field holds, for autofill and the password manager. */
+    contentType: ContentType? = null,
     onNext: () -> Unit = {},
 ) {
     val c = Cuadre.colors
@@ -139,6 +143,7 @@ fun TextInput(
             modifier = Modifier.fillMaxWidth().semantics {
                 contentDescription = label
                 if (error != null) error(error)
+                if (contentType != null) this.contentType = contentType
             },
             decorationBox = { inner ->
                 Row(

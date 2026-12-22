@@ -1,6 +1,7 @@
 package pe.aido.cuadre
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
@@ -58,6 +59,10 @@ import pe.aido.cuadre.sync.PushRegisterWorker
 import pe.aido.cuadre.sync.SyncWorker
 import pe.aido.cuadre.sync.SyncCodec
 import pe.aido.cuadre.account.AuthMessages
+import pe.aido.cuadre.account.Credentials
+import pe.aido.cuadre.account.GoogleSignIn
+import pe.aido.cuadre.ui.screens.LoginScreen
+import androidx.activity.compose.BackHandler
 import pe.aido.cuadre.ui.screens.LinkOutcome
 import pe.aido.cuadre.ui.screens.WelcomeScreen
 import pe.aido.cuadre.ui.screens.SettingsScreen
@@ -227,6 +232,7 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
     var privacyOpen by remember { mutableStateOf(false) }
     var welcomed by rememberSaveable { mutableStateOf(false) }
     var excluding by remember { mutableStateOf<ConfirmedPayment?>(null) }
+    var loginOpen by rememberSaveable { mutableStateOf(false) }
 
     val onboarded by app.prefs.onboarded.collectAsState()
     // Stores are hidden: every saved mode (OWNER, WORKER) runs as LOCAL; the saved value stays.
@@ -268,6 +274,20 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
                 onRequestNotifications = actions.requestNotifications,
                 onFixBattery = actions.fixBattery,
                 onOpenPrivacy = { privacyOpen = true },
+                accountEmail = session?.email,
+                onSignIn = { loginOpen = true },
+                onSignOut = {
+                    val token = session?.token
+                    app.account.clear()
+                    if (token != null) scope.launch(Dispatchers.IO) { CuadreApi().signOut(token) }
+                },
+                onDeleteAccount = {
+                    val token = session?.token
+                    if (token == null) null
+                    else AuthMessages.ofDelete(withContext(Dispatchers.IO) { CuadreApi().deleteAccount(token) }).also {
+                        if (it == null) app.account.clear()
+                    }
+                },
             )
         }
 
@@ -275,6 +295,10 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
         when {
             !onboarded && !welcomed -> WelcomeScreen(onStart = { welcomed = true })
             !onboarded -> Box(Modifier.statusBarsPadding()) { setupScreen() }
+            loginOpen -> {
+                BackHandler { loginOpen = false }
+                LoginRoute(onDone = { loginOpen = false }, onBack = { loginOpen = false })
+            }
             else -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Box(Modifier.weight(1f)) {
                     when (tab) {
@@ -376,8 +400,56 @@ private fun PrivacyDialog(linkedStore: String?, onClose: () -> Unit) {
     )
 }
 
+/**
+ * Sign-in / sign-up for Pro, saved logins first. Signing in only saves the session: the session
+ * collector in [CuadreApp] refreshes the plan; no store is linked and no payment is uploaded.
+ * [onDone] runs once signed in.
+ */
+@Composable
+internal fun LoginRoute(onDone: () -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.cuadre
+    val activity = context as Activity
+    val api = remember { CuadreApi() }
+    LoginScreen(
+        googleAvailable = GoogleSignIn.available,
+        onSaved = {
+            when (val saved = Credentials.pick(activity)) {
+                is Credentials.Saved.Password ->
+                    signIn(app, withContext(Dispatchers.IO) { api.signInEmail(saved.email, saved.password) })
+                is Credentials.Saved.Google -> signIn(app, withContext(Dispatchers.IO) { api.signInGoogle(saved.idToken) })
+                Credentials.Saved.None -> null
+            }.also { if (it == null && app.account.session.value != null) onDone() }
+        },
+        onGoogle = {
+            when (val g = GoogleSignIn.idToken(activity)) {
+                is GoogleSignIn.Result.Token -> signIn(app, withContext(Dispatchers.IO) { api.signInGoogle(g.idToken) })
+                GoogleSignIn.Result.Cancelled -> null
+                is GoogleSignIn.Result.Error -> g.message
+            }.also { if (it == null && app.account.session.value != null) onDone() }
+        },
+        onEmail = { signUp, name, email, password ->
+            val r = withContext(Dispatchers.IO) {
+                if (signUp) api.signUpEmail(name, email, password) else api.signInEmail(email, password)
+            }
+            signIn(app, r).also {
+                if (it == null) {
+                    Credentials.offerToSave(activity, email, password)
+                    onDone()
+                }
+            }
+        },
+        onForgot = { email ->
+            when (val r = withContext(Dispatchers.IO) { api.requestPasswordReset(email) }) {
+                is CuadreApi.Result.Ok -> null
+                else -> AuthMessages.of(r) ?: "No se pudo enviar el correo. Inténtalo otra vez."
+            }
+        },
+        onBack = onBack,
+    )
+}
+
 /** Saves the session from a sign-in / sign-up answer. Error text, or null when signed in. */
-@Suppress("unused") // Store flow is hidden until accounts return.
 private fun signIn(app: CuadreApp, r: CuadreApi.Result<SyncCodec.Session>): String? {
     AuthMessages.of(r)?.let { return it }
     app.account.save((r as CuadreApi.Result.Ok).value)

@@ -22,4 +22,13 @@ object AuthMessages {
             else -> "No se pudo entrar. Inténtalo de nuevo."
         }
     }
+
+    /** Plain Spanish for a failed account deletion. Null means it's gone. */
+    fun ofDelete(r: CuadreApi.Result<*>): String? = when (r) {
+        is CuadreApi.Result.Ok -> null
+        is CuadreApi.Result.Rejected ->
+            if (r.status == 401) "Tu sesión venció. Sal, vuelve a entrar e inténtalo otra vez."
+            else "No se pudo eliminar la cuenta. Inténtalo otra vez."
+        is CuadreApi.Result.Failed -> "Sin conexión. Revisa tu internet e inténtalo otra vez."
+    }
 }
