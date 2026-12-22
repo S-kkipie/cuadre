@@ -18,7 +18,6 @@ Pasos para publicar la versión 1.2.0 (versionCode 4). Hazlos en orden. No ponga
    - `PLAY_PACKAGE_NAME`: `pe.aido.cuadre`.
    - `CULQI_PUBLIC_KEY`, `CULQI_SECRET_KEY`, `CULQI_PLAN_MENSUAL_ID`, `CULQI_PLAN_ANUAL_ID`.
    - `ANDROID_CERT_SHA256`: huella SHA-256 de la firma de la app en Play **y** la de la llave de subida, separadas por coma.
-   - `PLAY_LISTING_LIVE`: déjala sin definir (o `false`) hasta que la ficha de Play sea pública. Mientras tanto `/descargar` sigue entregando el APK a los usuarios actuales. Ponla en `true` cuando la ficha esté pública.
 4. Sin estas variables, la facturación responde 503 `billing_unconfigured` y la app no vende planes.
 
 ## 3. Google Play Console
@@ -53,7 +52,7 @@ Pasos para publicar la versión 1.2.0 (versionCode 4). Hazlos en orden. No ponga
 
 1. Prueba interna: sube el `.aab`, agrega tu correo y el de otros testers con licencia de prueba. Instala desde el enlace de Play.
 2. Prueba cerrada: al menos 12 testers durante 14 días seguidos (requisito de cuentas nuevas).
-3. Producción: solicita el acceso, publica y, cuando la ficha sea pública, pon `PLAY_LISTING_LIVE=true`.
+3. Producción: solicita el acceso y publica. La app se instala solo desde Play; no hay APK web.
 
 ## 7. Solo se puede verificar en teléfono real o en prueba interna
 
