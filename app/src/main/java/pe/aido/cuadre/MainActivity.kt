@@ -38,7 +38,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import pe.aido.cuadre.core.BusinessDay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,7 +73,6 @@ import pe.aido.cuadre.ui.screens.TodayScreen
 import pe.aido.cuadre.ui.theme.Cuadre
 import pe.aido.cuadre.ui.theme.CuadreTheme
 import java.io.File
-import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -88,6 +91,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val prefs = cuadre.prefs
         lifecycleScope.launch { prefs.tillMode.collect(::applyTillMode) }
+        // In Modo manejo the app stays on screen past midnight: roll "Hoy" over to the new day.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    dayStart.longValue = startOfToday()
+                    delay(BusinessDay.millisUntilNextCheck(System.currentTimeMillis(), ZoneId.systemDefault()))
+                }
+            }
+        }
         setContent {
             CuadreTheme {
                 App(
@@ -190,8 +202,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(on)
     }
 
-    private fun startOfToday(): Long =
-        LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private fun startOfToday(): Long = BusinessDay.startOf(System.currentTimeMillis(), ZoneId.systemDefault())
 }
 
 private class Actions(
