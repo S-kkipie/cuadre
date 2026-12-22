@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import pe.aido.cuadre.CuadreApp
 import pe.aido.cuadre.cuadre
 import java.util.concurrent.TimeUnit
 
@@ -20,6 +21,8 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        // Jobs queued by 1.0.1 may outlive the upgrade; stores are hidden, so never touch the network.
+        if (!CuadreApp.storesEnabled) return Result.success()
         val app = applicationContext.cuadre
         val link = app.storeLink.link.value ?: return Result.success()
         val api = CuadreApi()
