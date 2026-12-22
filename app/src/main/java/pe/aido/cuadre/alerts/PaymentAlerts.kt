@@ -31,6 +31,7 @@ import java.util.Locale
  *
  * App visible and driving mode on: queue it for the full-screen confirmation.
  * Otherwise: high-importance notification with Cuadre's own sound; tapping opens the app.
+ * Stale payments (late recovery) always get a silent notification instead.
  */
 class PaymentAlerts(
     private val context: Context,
@@ -53,13 +54,15 @@ class PaymentAlerts(
     fun onScreenStopped() { visibleScreens.updateAndGet { (it - 1).coerceAtLeast(0) } }
 
     fun announce(payment: ConfirmedPayment) {
-        when (AlertRoute.of(uiVisible, prefs.tillMode.value)) {
+        val e = payment.event
+        val fresh = ConfirmationPolicy.isFresh(e.postedAtMillis, System.currentTimeMillis())
+        when (AlertRoute.of(uiVisible, prefs.tillMode.value, fresh)) {
             AlertRoute.FULL_SCREEN -> _pending.update { it + payment }
-            AlertRoute.NOTIFICATION -> postNotification(payment)
+            AlertRoute.NOTIFICATION -> postNotification(payment, silent = false)
+            AlertRoute.SILENT_NOTIFICATION -> postNotification(payment, silent = true)
         }
         // Speak only fresh payments: a late, batch-delivered one must not sound like "just now".
-        val e = payment.event
-        if (prefs.voice.value && ConfirmationPolicy.isFresh(e.postedAtMillis, System.currentTimeMillis())) {
+        if (prefs.voice.value && fresh) {
             voice.say(VoicePhrase.build(e.wallet.shortName, e.amount, e.counterparty?.let(::displayName), e.securityCode))
         }
     }
@@ -109,7 +112,7 @@ class PaymentAlerts(
         context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, status))
     }
 
-    private fun postNotification(payment: ConfirmedPayment) {
+    private fun postNotification(payment: ConfirmedPayment, silent: Boolean) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
 
@@ -132,6 +135,7 @@ class PaymentAlerts(
             .setWhen(e.postedAtMillis)
             .setShowWhen(true)
             .setContentIntent(open)
+            .setSilent(silent)
             .setAutoCancel(true)
             .build()
         try {
