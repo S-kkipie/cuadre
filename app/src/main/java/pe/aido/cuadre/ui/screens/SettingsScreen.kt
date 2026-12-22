@@ -56,6 +56,9 @@ fun SettingsScreen(
     onOpenPrivacy: () -> Unit,
     /** Signed-in email, or null without an account. */
     accountEmail: String?,
+    /** Plan in words ("Plan gratis: 10 anuncios al día"). */
+    proStatus: String,
+    onOpenPro: () -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     /** Deletes the account on the server. Error text, or null when done. */
@@ -83,6 +86,26 @@ fun SettingsScreen(
     ) {
         Spacer(Modifier.height(32.dp))
         Text("Ajustes", style = t.title, color = c.ink)
+        // --- Pro ------------------------------------------------------------------------------
+        Spacer(Modifier.height(16.dp))
+        Hairline()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable(role = Role.Button, onClick = onOpenPro)
+                .padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Cuadre Pro", style = t.rowTitle, color = c.ink)
+                Spacer(Modifier.height(4.dp))
+                Text(proStatus, style = t.secondary, color = c.inkMuted)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = c.inkMuted)
+        }
+        Hairline()
+
 
         // --- How payments are announced -------------------------------------------------------
         Section("Avisos de pago")

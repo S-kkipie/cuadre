@@ -27,6 +27,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -60,7 +61,10 @@ import pe.aido.cuadre.sync.SyncWorker
 import pe.aido.cuadre.sync.SyncCodec
 import pe.aido.cuadre.account.AuthMessages
 import pe.aido.cuadre.account.Credentials
+import pe.aido.cuadre.account.Entitlement
 import pe.aido.cuadre.account.GoogleSignIn
+import pe.aido.cuadre.account.ProStatus
+import pe.aido.cuadre.ui.screens.ProScreen
 import pe.aido.cuadre.ui.screens.LoginScreen
 import androidx.activity.compose.BackHandler
 import pe.aido.cuadre.ui.screens.LinkOutcome
@@ -233,6 +237,9 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
     var welcomed by rememberSaveable { mutableStateOf(false) }
     var excluding by remember { mutableStateOf<ConfirmedPayment?>(null) }
     var loginOpen by rememberSaveable { mutableStateOf(false) }
+    var proOpen by rememberSaveable { mutableStateOf(false) }
+    // The driver tapped "Probar 7 días gratis" without an account: start it once they're in.
+    var trialPending by rememberSaveable { mutableStateOf(false) }
 
     val onboarded by app.prefs.onboarded.collectAsState()
     // Stores are hidden: every saved mode (OWNER, WORKER) runs as LOCAL; the saved value stays.
@@ -275,6 +282,8 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
                 onFixBattery = actions.fixBattery,
                 onOpenPrivacy = { privacyOpen = true },
                 accountEmail = session?.email,
+                proStatus = ProStatus.label(entitlement, System.currentTimeMillis()),
+                onOpenPro = { proOpen = true },
                 onSignIn = { loginOpen = true },
                 onSignOut = {
                     val token = session?.token
@@ -296,8 +305,18 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
             !onboarded && !welcomed -> WelcomeScreen(onStart = { welcomed = true })
             !onboarded -> Box(Modifier.statusBarsPadding()) { setupScreen() }
             loginOpen -> {
-                BackHandler { loginOpen = false }
-                LoginRoute(onDone = { loginOpen = false }, onBack = { loginOpen = false })
+                val leave = { loginOpen = false; trialPending = false }
+                BackHandler(onBack = leave)
+                LoginRoute(onDone = { loginOpen = false }, onBack = leave)
+            }
+            proOpen -> {
+                BackHandler { proOpen = false }
+                ProRoute(
+                    trialPending = trialPending,
+                    onNeedLogin = { trialPending = true; loginOpen = true },
+                    onTrialStarted = { trialPending = false },
+                    onBack = { proOpen = false },
+                )
             }
             else -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Box(Modifier.weight(1f)) {
@@ -312,6 +331,7 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
                             onTillModeChange = app.prefs::setTillMode,
                             onOpenHistory = { tab = Tab.Historial },
                             onOpenSettings = { tab = Tab.Ajustes },
+                            onOpenPro = { proOpen = true },
                             onPaymentTap = { excluding = it },
                             onRestore = { p -> scope.launch { app.repository.restore(p.id) } },
                             debugAction = if (BuildConfig.DEBUG) {
@@ -444,6 +464,52 @@ internal fun LoginRoute(onDone: () -> Unit, onBack: () -> Unit) {
                 is CuadreApi.Result.Ok -> null
                 else -> AuthMessages.of(r) ?: "No se pudo enviar el correo. Inténtalo otra vez."
             }
+        },
+        onBack = onBack,
+    )
+}
+
+/**
+ * The Pro screen with its trial: without a session it asks for sign-in ([onNeedLogin]) and, back
+ * from it with [trialPending], starts the trial by itself. Success or 409 are shown on screen.
+ */
+@Composable
+private fun ProRoute(trialPending: Boolean, onNeedLogin: () -> Unit, onTrialStarted: () -> Unit, onBack: () -> Unit) {
+    val app = LocalContext.current.cuadre
+    val entitlement by app.entitlement.collectAsState()
+    val session by app.account.session.collectAsState()
+    var busy by remember { mutableStateOf(false) }
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val startTrial: suspend () -> Unit = start@{
+        val token = app.account.session.value?.token ?: return@start
+        busy = true
+        message = null
+        try {
+            val r = withContext(Dispatchers.IO) { CuadreApi().startTrial(token) }
+            app.applyEntitlement(r)
+            // A 409 means our cached "trial available" was stale.
+            if (r is CuadreApi.Result.Rejected && r.status == 409) app.refreshEntitlement()
+            message = ProStatus.trialMessage(r)
+        } finally {
+            busy = false
+        }
+    }
+    LaunchedEffect(trialPending, session != null) {
+        if (trialPending && session != null) {
+            onTrialStarted()
+            // Own scope: clearing trialPending restarts this effect, which must not cancel the request.
+            scope.launch { startTrial() }
+        }
+    }
+    ProScreen(
+        entitlement = if (session == null) Entitlement.FREE else entitlement,
+        now = System.currentTimeMillis(),
+        trialBusy = busy,
+        message = message,
+        plans = null, // Task A5 fills this with the Play Billing offers.
+        onTrial = {
+            if (session == null) onNeedLogin() else if (!busy) scope.launch { startTrial() }
         },
         onBack = onBack,
     )
