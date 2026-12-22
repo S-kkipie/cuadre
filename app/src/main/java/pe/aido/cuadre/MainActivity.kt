@@ -1,7 +1,6 @@
 package pe.aido.cuadre
 
 import android.Manifest
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
@@ -44,41 +43,30 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pe.aido.cuadre.sync.CuadreApi
-import pe.aido.cuadre.core.CashClose
 import pe.aido.cuadre.core.ConfirmationPolicy
 import pe.aido.cuadre.core.IncomeCsv
 import pe.aido.cuadre.core.VerificationEngine.ConfirmedPayment
-import pe.aido.cuadre.data.DayCloseEntity
 import pe.aido.cuadre.debug.DebugPayments
 import pe.aido.cuadre.sync.PushRegisterWorker
 import pe.aido.cuadre.sync.SyncWorker
 import pe.aido.cuadre.sync.SyncCodec
 import pe.aido.cuadre.account.AuthMessages
-import pe.aido.cuadre.account.GoogleSignIn
 import pe.aido.cuadre.ui.screens.LinkOutcome
-import pe.aido.cuadre.ui.screens.LoginScreen
-import pe.aido.cuadre.ui.screens.OwnerStoreScreen
 import pe.aido.cuadre.ui.screens.WelcomeScreen
 import pe.aido.cuadre.ui.screens.SettingsScreen
-import pe.aido.cuadre.ui.screens.WorkerJoinScreen
-import pe.aido.cuadre.data.UseMode
 import pe.aido.cuadre.setup.BatteryCheck
 import pe.aido.cuadre.ui.components.BottomNav
 import pe.aido.cuadre.ui.components.Tab
 import pe.aido.cuadre.ui.components.TextLink
-import pe.aido.cuadre.ui.screens.CashSaleDialog
-import pe.aido.cuadre.ui.screens.CloseDayScreen
 import pe.aido.cuadre.ui.screens.ConfirmationScreen
 import pe.aido.cuadre.ui.screens.DeleteCashDialog
 import pe.aido.cuadre.ui.screens.HistoryScreen
 import pe.aido.cuadre.ui.screens.SetupScreen
 import pe.aido.cuadre.ui.screens.SetupState
 import pe.aido.cuadre.ui.screens.TodayScreen
-import pe.aido.cuadre.ui.shortDay
 import pe.aido.cuadre.ui.theme.Cuadre
 import pe.aido.cuadre.ui.theme.CuadreTheme
 import java.io.File
-import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -86,7 +74,6 @@ import java.time.ZoneId
 class MainActivity : ComponentActivity() {
     private val setup = mutableStateOf(SetupState(false, true, emptyList()))
     /** A newer web build than this one, when installed from the web (Play updates on its own). */
-    private val update = mutableStateOf<SyncCodec.LatestApp?>(null)
     private val dayStart = mutableLongStateOf(startOfToday())
 
     private val requestNotifications =
@@ -105,7 +92,6 @@ class MainActivity : ComponentActivity() {
                 App(
                     setup = setup.value,
                     dayStart = dayStart.longValue,
-                    update = update.value,
                     actions = Actions(
                         openListenerSettings = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                         requestNotifications = ::askNotifications,
@@ -124,19 +110,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         cuadre.alerts.onScreenStarted()
         // Catch up with the store's other phones every time the app comes up.
-        if (cuadre.storeLink.link.value != null) SyncWorker.enqueue(this)
-        checkForUpdate()
-    }
-
-    /** Web installs never update by themselves: ask the server which build is current. Quiet on failure. */
-    private fun checkForUpdate() {
-        if (!installedOutsidePlayStore()) return
-        lifecycleScope.launch {
-            val r = withContext(Dispatchers.IO) { CuadreApi().latestApp() }
-            if (r is CuadreApi.Result.Ok) {
-                update.value = r.value.takeIf { it.versionCode > BuildConfig.VERSION_CODE }
-            }
-        }
+        if (CuadreApp.storesEnabled && cuadre.storeLink.link.value != null) SyncWorker.enqueue(this)
     }
 
     private fun installedOutsidePlayStore(): Boolean {
@@ -229,19 +203,14 @@ private class Actions(
 )
 
 @Composable
-private fun App(setup: SetupState, dayStart: Long, update: SyncCodec.LatestApp?, actions: Actions) {
+private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
     val context = LocalContext.current
     val app = context.cuadre
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.Hoy) }
     var privacyOpen by remember { mutableStateOf(false) }
-    var cashOpen by remember { mutableStateOf(false) }
-    var closingDay by rememberSaveable { mutableStateOf(false) }
+    var welcomed by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ConfirmedPayment?>(null) }
-    val link by app.storeLink.link.collectAsState()
-    val session by app.account.session.collectAsState()
-    val mode by app.prefs.mode.collectAsState()
-    val api = remember { CuadreApi() }
 
     val onboarded by app.prefs.onboarded.collectAsState()
     val tillMode by app.prefs.tillMode.collectAsState()
@@ -250,22 +219,10 @@ private fun App(setup: SetupState, dayStart: Long, update: SyncCodec.LatestApp?,
     val dayEnd = dayStart + 24 * 60 * 60 * 1000 - 1
     val today by remember(dayStart) { app.repository.observeBetween(dayStart, dayEnd) }.collectAsState(initial = emptyList())
     val all by remember { app.repository.observeAll() }.collectAsState(initial = emptyList())
-    val closes by remember { app.database.dayCloseDao().observeAll() }.collectAsState(initial = emptyList())
     val pending by app.alerts.pending.collectAsState()
 
-    val todayDate = Instant.ofEpochMilli(dayStart).atZone(ZoneId.systemDefault()).toLocalDate()
-    val todayClose = closes.firstOrNull { it.date == todayDate.toString() }
-    val lastOpening = closes.firstOrNull()?.openingCash ?: 0.0
 
     Box(Modifier.fillMaxSize().background(Cuadre.colors.paper)) {
-        // Back to the first screen; payments stay on the phone, only the link and session go.
-        val leave = {
-            val token = session?.token
-            app.storeLink.clear()
-            app.account.clear()
-            app.prefs.setMode(null)
-            if (token != null) scope.launch(Dispatchers.IO) { api.signOut(token) }
-        }
         val setupScreen = @Composable {
             SetupScreen(
                 state = setup,
@@ -275,15 +232,11 @@ private fun App(setup: SetupState, dayStart: Long, update: SyncCodec.LatestApp?,
                 onOpenPrivacy = { privacyOpen = true },
                 onOpenAppInfo = { actions.fixBattery(app.packageName) },
                 onStart = { app.prefs.setOnboarded(true) },
-                linkedStore = link?.storeName,
             )
         }
         val settingsScreen = @Composable {
             SettingsScreen(
                 state = setup,
-                mode = mode ?: UseMode.LOCAL,
-                storeName = link?.storeName,
-                accountEmail = session?.email,
                 voiceOn = voice,
                 onVoiceChange = app.prefs::setVoice,
                 onTestVoice = app.alerts::testVoice,
@@ -291,84 +244,13 @@ private fun App(setup: SetupState, dayStart: Long, update: SyncCodec.LatestApp?,
                 onRequestNotifications = actions.requestNotifications,
                 onFixBattery = actions.fixBattery,
                 onOpenPrivacy = { privacyOpen = true },
-                onSignOut = leave,
-                onDeleteAccount = {
-                    val token = session?.token
-                    if (token == null) null
-                    else when (val r = withContext(Dispatchers.IO) { api.deleteAccount(token) }) {
-                        is CuadreApi.Result.Ok -> { leave(); null }
-                        is CuadreApi.Result.Rejected ->
-                            if (r.status == 401) "Tu sesión venció. Sal, vuelve a entrar e inténtalo otra vez."
-                            else "No se pudo eliminar la cuenta. Inténtalo otra vez."
-                        is CuadreApi.Result.Failed -> "Sin conexión. Revisa tu internet e inténtalo otra vez."
-                    }
-                },
-                onLeaveStore = leave,
-                onConnect = { app.prefs.setMode(null) },
             )
         }
 
+        // Stores are hidden: any saved mode runs as a single phone, so no sign-in or store code here.
         when {
-            // An account is required once the build talks to a backend; without one there's nothing to sign in to.
-            mode == null -> WelcomeScreen(onPick = app.prefs::setMode)
-            mode == UseMode.WORKER && link == null -> WorkerJoinScreen(
-                defaultName = android.os.Build.MODEL,
-                available = api.configured,
-                onJoin = { code, name -> pairPhone(app, code, name) },
-                onBack = { app.prefs.setMode(null) },
-            )
-            mode == UseMode.OWNER && session == null -> LoginScreen(
-                googleAvailable = GoogleSignIn.available,
-                onGoogle = {
-                    when (val g = GoogleSignIn.idToken(context as Activity)) {
-                        is GoogleSignIn.Result.Token -> signIn(app, withContext(Dispatchers.IO) { api.signInGoogle(g.idToken) })
-                        GoogleSignIn.Result.Cancelled -> null
-                        is GoogleSignIn.Result.Error -> g.message
-                    }
-                },
-                onEmail = { signUp, name, email, password ->
-                    signIn(
-                        app,
-                        withContext(Dispatchers.IO) {
-                            if (signUp) api.signUpEmail(name, email, password) else api.signInEmail(email, password)
-                        },
-                    )
-                },
-                onForgot = { email ->
-                    when (val r = withContext(Dispatchers.IO) { api.requestPasswordReset(email) }) {
-                        is CuadreApi.Result.Ok -> null
-                        else -> AuthMessages.of(r) ?: "No se pudo enviar el correo. Inténtalo otra vez."
-                    }
-                },
-                onBack = { app.prefs.setMode(null) },
-            )
-            mode == UseMode.OWNER && link == null -> OwnerStoreScreen(
-                email = session?.email.orEmpty(),
-                defaultName = android.os.Build.MODEL,
-                onLink = { name, storeName -> linkOwnPhone(app, name, storeName) },
-                onSignOut = {
-                    val token = session?.token
-                    app.account.clear()
-                    app.prefs.setMode(null)
-                    if (token != null) scope.launch(Dispatchers.IO) { api.signOut(token) }
-                },
-            )
+            !onboarded && !welcomed -> WelcomeScreen(onStart = { welcomed = true })
             !onboarded -> Box(Modifier.statusBarsPadding()) { setupScreen() }
-            closingDay -> CloseDayScreen(
-                dayLabel = dayStart.shortDay(),
-                payments = today,
-                lastOpeningCash = lastOpening,
-                onSave = { r ->
-                    scope.launch {
-                        app.database.dayCloseDao().upsert(
-                            DayCloseEntity(todayDate.toString(), r.openingCash, r.countedCash, r.expectedCash, r.salesTotal, System.currentTimeMillis()),
-                        )
-                        closingDay = false
-                    }
-                },
-                onShare = actions.share,
-                onBack = { closingDay = false },
-            )
             else -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Box(Modifier.weight(1f)) {
                     when (tab) {
@@ -381,21 +263,12 @@ private fun App(setup: SetupState, dayStart: Long, update: SyncCodec.LatestApp?,
                             onTillModeChange = app.prefs::setTillMode,
                             onOpenHistory = { tab = Tab.Historial },
                             onOpenSettings = { tab = Tab.Ajustes },
-                            onAddCash = { cashOpen = true },
-                            onCloseDay = { closingDay = true },
                             onCashTap = { deleting = it },
-                            storeName = link?.storeName,
-                            updateVersion = update?.versionName,
-                            onUpdate = { update?.let { actions.openUrl(it.url) } },
-                            closeLabel = todayClose?.let {
-                                "Contaste ${pe.aido.cuadre.ui.soles(it.countedCash)} · " +
-                                    CashClose.differenceLabel(it.countedCash - it.expectedCash)
-                            },
                             debugAction = if (BuildConfig.DEBUG) {
                                 { TextLink("Simular yapeo (debug)", { scope.launch { DebugPayments.simulate(context) } }, muted = true) }
                             } else null,
                         )
-                        Tab.Historial -> HistoryScreen(all, closes, actions.exportMonth)
+                        Tab.Historial -> HistoryScreen(all, closes = emptyList(), actions.exportMonth)
                         Tab.Ajustes -> settingsScreen()
                     }
                 }
@@ -403,13 +276,6 @@ private fun App(setup: SetupState, dayStart: Long, update: SyncCodec.LatestApp?,
             }
         }
 
-        if (cashOpen) CashSaleDialog(
-            onAdd = { amount ->
-                scope.launch { app.addCash(amount, System.currentTimeMillis()) }
-                cashOpen = false
-            },
-            onDismiss = { cashOpen = false },
-        )
         deleting?.let { p ->
             DeleteCashDialog(
                 p,
@@ -424,7 +290,7 @@ private fun App(setup: SetupState, dayStart: Long, update: SyncCodec.LatestApp?,
         }
 
 
-        if (privacyOpen) PrivacyDialog(link?.storeName) { privacyOpen = false }
+        if (privacyOpen) PrivacyDialog(null) { privacyOpen = false }
     }
 }
 
@@ -476,6 +342,7 @@ private fun PrivacyDialog(linkedStore: String?, onClose: () -> Unit) {
 }
 
 /** Saves the session from a sign-in / sign-up answer. Error text, or null when signed in. */
+@Suppress("unused") // Store flow is hidden until accounts return.
 private fun signIn(app: CuadreApp, r: CuadreApi.Result<SyncCodec.Session>): String? {
     AuthMessages.of(r)?.let { return it }
     app.account.save((r as CuadreApi.Result.Ok).value)
@@ -483,6 +350,7 @@ private fun signIn(app: CuadreApp, r: CuadreApi.Result<SyncCodec.Session>): Stri
 }
 
 /** Links this phone to the signed-in owner's store, no code. */
+@Suppress("unused") // Store flow is hidden until accounts return.
 private suspend fun linkOwnPhone(app: CuadreApp, name: String, storeName: String?): LinkOutcome {
     val session = app.account.session.value ?: return LinkOutcome.Error("Vuelve a entrar a tu cuenta.")
     return when (val r = withContext(Dispatchers.IO) { CuadreApi().linkOwnDevice(session.token, name, storeName) }) {
@@ -505,6 +373,7 @@ private suspend fun linkOwnPhone(app: CuadreApp, name: String, storeName: String
 }
 
 /** Trades the owner's 6-digit code for this phone's store membership. Error text, or null. */
+@Suppress("unused") // Store flow is hidden until accounts return.
 private suspend fun pairPhone(app: CuadreApp, code: String, name: String): String? =
     when (val r = withContext(Dispatchers.IO) { CuadreApi().pair(code, name) }) {
         is CuadreApi.Result.Ok -> {

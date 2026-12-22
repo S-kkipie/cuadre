@@ -21,6 +21,6 @@ class StorePushService : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
-        if (applicationContext.cuadre.storeLink.link.value != null) PushRegisterWorker.enqueue(applicationContext)
+        if (pe.aido.cuadre.CuadreApp.storesEnabled && applicationContext.cuadre.storeLink.link.value != null) PushRegisterWorker.enqueue(applicationContext)
     }
 }

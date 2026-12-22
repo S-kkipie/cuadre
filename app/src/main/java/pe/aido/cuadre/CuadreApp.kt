@@ -22,6 +22,11 @@ import pe.aido.cuadre.sync.PushRegisterWorker
 import pe.aido.cuadre.sync.SyncWorker
 
 class CuadreApp : Application() {
+    companion object {
+        /** Store linking, sync and push are hidden for now; their code and saved data stay. */
+        const val storesEnabled = false
+    }
+
     val database: CuadreDatabase by lazy {
         Room.databaseBuilder(this, CuadreDatabase::class.java, "cuadre.db")
             .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
@@ -43,7 +48,7 @@ class CuadreApp : Application() {
             }
         }
         // FCM tokens rotate; re-announce ours to the store on every start while linked.
-        if (storeLink.link.value != null) PushRegisterWorker.enqueue(this)
+        if (storesEnabled && storeLink.link.value != null) PushRegisterWorker.enqueue(this)
     }
 
     val storeLink: StoreLink by lazy { StoreLink(this) }
@@ -64,11 +69,12 @@ class CuadreApp : Application() {
      * is never doubled; announced like a local one (full-screen / notification / voice).
      */
     suspend fun receiveFromStore(remote: SyncCodec.RemotePayment) {
+        if (!storesEnabled) return
         if (repository.insertRemote(remote.payment)) alerts.announce(remote.payment)
     }
 
     private fun shareWithStore() {
-        if (storeLink.link.value != null) SyncWorker.enqueue(this)
+        if (storesEnabled && storeLink.link.value != null) SyncWorker.enqueue(this)
     }
 }
 

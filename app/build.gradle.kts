@@ -9,14 +9,14 @@ plugins {
 
 android {
     namespace = "pe.aido.cuadre"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "pe.aido.cuadre"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        targetSdk = 36
+        versionCode = 3
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // cuadre-backend base URL (e.g. https://cuadre-backend.vercel.app). Empty = sharing off.
         val apiUrl = (project.findProperty("cuadreApiUrl") as String?).orEmpty()

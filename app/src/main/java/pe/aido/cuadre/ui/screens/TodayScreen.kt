@@ -1,7 +1,6 @@
 package pe.aido.cuadre.ui.screens
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,7 +23,6 @@ import pe.aido.cuadre.domain.Wallet
 import pe.aido.cuadre.ui.components.CuadreSwitch
 import pe.aido.cuadre.ui.components.Hairline
 import pe.aido.cuadre.ui.components.ListRow
-import pe.aido.cuadre.ui.components.OutlineButton
 import pe.aido.cuadre.ui.components.PaymentRow
 import pe.aido.cuadre.ui.components.SidePadding
 import pe.aido.cuadre.ui.components.Amount
@@ -42,7 +40,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import pe.aido.cuadre.ui.components.TextLink
 import pe.aido.cuadre.ui.components.FieldShape
-import pe.aido.cuadre.ui.components.SecondaryButton
 import pe.aido.cuadre.ui.components.pressable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,7 +49,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import pe.aido.cuadre.ui.shortDay
-import pe.aido.cuadre.ui.soles
 import pe.aido.cuadre.ui.theme.Cuadre
 
 /** "Plin (BBVA)" → "Plin · BBVA". */
@@ -68,15 +64,7 @@ fun TodayScreen(
     onTillModeChange: (Boolean) -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
-    onAddCash: () -> Unit,
-    onCloseDay: () -> Unit,
     onCashTap: (ConfirmedPayment) -> Unit,
-    closeLabel: String?,
-    /** Set when this phone is linked: the list then holds every phone's payments. */
-    storeName: String? = null,
-    /** A newer build is on the web (this phone was installed from there). */
-    updateVersion: String? = null,
-    onUpdate: () -> Unit = {},
     debugAction: (@Composable () -> Unit)? = null,
 ) {
     val c = Cuadre.colors
@@ -127,32 +115,9 @@ fun TodayScreen(
             }
         }
 
-        // Same quiet line as the setup one, in brand color: good news, not a problem.
-        if (updateVersion != null) item {
-            Spacer(Modifier.height(if (setupIssues > 0) 8.dp else 20.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .pressable(onClick = onUpdate)
-                    .clip(FieldShape)
-                    .background(c.primary.copy(alpha = 0.08f))
-                    .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "Hay una versión nueva de Cuadre ($updateVersion)",
-                    style = t.body,
-                    color = c.primary,
-                    modifier = Modifier.weight(1f),
-                )
-                Text("Actualizar", style = t.body.copy(fontWeight = FontWeight.SemiBold), color = c.primary)
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = c.primary)
-            }
-        }
-
         item {
             Spacer(Modifier.height(40.dp))
-            Text(if (storeName != null) "Recibido hoy en $storeName" else "Recibido hoy", style = t.secondary, color = c.inkMuted)
+            Text("Recibido hoy", style = t.secondary, color = c.inkMuted)
             Spacer(Modifier.height(4.dp))
             // The total rolls up when a payment lands: old value exits up, new one rises in.
             AnimatedContent(
@@ -182,19 +147,8 @@ fun TodayScreen(
         }
 
         item {
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SecondaryButton("+ Efectivo", onAddCash, Modifier.weight(1f))
-                SecondaryButton(if (closeLabel != null) "Ver cierre" else "Cerrar caja", onCloseDay, Modifier.weight(1f))
-            }
-            if (closeLabel != null) {
-                Text(closeLabel, style = t.secondary, color = c.inkMuted, modifier = Modifier.padding(bottom = 8.dp))
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-
-        item {
             Hairline()
-            ListRow("Modo caja", secondary = "Pantalla encendida y aviso en grande con sonido") {
+            ListRow("Modo manejo", secondary = "Pantalla encendida y aviso en grande") {
                 CuadreSwitch(tillMode, onTillModeChange)
             }
             Hairline()
@@ -202,7 +156,6 @@ fun TodayScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Pagos", style = t.section, color = c.ink)
-                    if (storeName != null) Text("De todos los celulares de la tienda", style = t.secondary, color = c.inkMuted)
                 }
                 TextLink("Ver historial", onOpenHistory)
             }

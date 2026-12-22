@@ -1,13 +1,9 @@
 package pe.aido.cuadre.ui.screens
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,9 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,16 +24,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import pe.aido.cuadre.R
-import pe.aido.cuadre.data.UseMode
 import pe.aido.cuadre.ui.components.BackLink
 import pe.aido.cuadre.ui.components.CodeInput
 import pe.aido.cuadre.ui.components.LiveDot
@@ -49,7 +35,6 @@ import pe.aido.cuadre.ui.components.TextInput
 import androidx.compose.ui.platform.LocalFocusManager
 import pe.aido.cuadre.ui.components.PrimaryButton
 import pe.aido.cuadre.ui.components.SidePadding
-import pe.aido.cuadre.ui.components.pressable
 import pe.aido.cuadre.ui.theme.Cuadre
 
 /** Wordmark row shared by the onboarding screens. */
@@ -62,12 +47,9 @@ internal fun BrandRow() {
     }
 }
 
-/**
- * First screen: how this phone uses Cuadre. Alone needs no account; the owner signs in;
- * an employee only types the owner's code.
- */
+/** First screen: what Cuadre does, and one way in. Permissions come next, on the setup screen. */
 @Composable
-fun WelcomeScreen(onPick: (UseMode) -> Unit) {
+fun WelcomeScreen(onStart: () -> Unit) {
     val c = Cuadre.colors
     val t = Cuadre.type
     Column(
@@ -80,55 +62,16 @@ fun WelcomeScreen(onPick: (UseMode) -> Unit) {
         Spacer(Modifier.height(32.dp))
         BrandRow()
         Spacer(Modifier.height(24.dp))
-        Text("¿Cómo vas a usar Cuadre?", style = t.title, color = c.ink)
+        Text("Te avisa cada Yape y Plin que te llega", style = t.title, color = c.ink)
         Spacer(Modifier.height(8.dp))
-        Text("Puedes cambiarlo después en Ajustes.", style = t.body, color = c.inkMuted)
-        Spacer(Modifier.height(24.dp))
-        RoleCard(
-            R.drawable.rol_local,
-            "Solo en este celular",
-            "Sin cuenta. Tus pagos se quedan aquí.",
-        ) { onPick(UseMode.LOCAL) }
-        Spacer(Modifier.height(16.dp))
-        RoleCard(
-            R.drawable.rol_dueno,
-            "Soy dueño de una tienda",
-            "Entra con tu cuenta y conecta los celulares de tu tienda.",
-        ) { onPick(UseMode.OWNER) }
-        Spacer(Modifier.height(16.dp))
-        RoleCard(
-            R.drawable.rol_trabajador,
-            "Trabajo en una tienda",
-            "Usa el código que te da el dueño. No necesitas cuenta.",
-        ) { onPick(UseMode.WORKER) }
-        Spacer(Modifier.height(32.dp))
-    }
-}
-
-/** A photo on top, the choice below. The whole card is one tap target. */
-@Composable
-private fun RoleCard(@DrawableRes image: Int, title: String, line: String, onClick: () -> Unit) {
-    val c = Cuadre.colors
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .pressable(onClick = onClick)
-            .clip(shape)
-            .border(1.dp, c.hairline, shape)
-            .background(c.surface),
-    ) {
-        Image(
-            painterResource(image),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 7f),
+        Text(
+            "Dice en voz alta el monto y quién te pagó, para que no tengas que mirar el celular mientras manejas.",
+            style = t.body,
+            color = c.inkMuted,
         )
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Text(title, style = Cuadre.type.section, color = c.ink)
-            Spacer(Modifier.height(4.dp))
-            Text(line, style = Cuadre.type.secondary, color = c.inkMuted)
-        }
+        Spacer(Modifier.height(32.dp))
+        PrimaryButton("Empezar", onStart, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(32.dp))
     }
 }
 

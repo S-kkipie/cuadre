@@ -14,6 +14,13 @@ enum class UseMode {
     WORKER,
 }
 
+/**
+ * The mode the app actually runs in. Stores are hidden while Cuadre focuses on drivers, so every
+ * saved mode runs as a single phone; the saved value is kept for when accounts come back.
+ */
+@Suppress("UnusedReceiverParameter")
+fun UseMode?.effective(): UseMode = UseMode.LOCAL
+
 /** Small on-device settings. Exposed as flows so the UI and background services stay in sync. */
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("cuadre", Context.MODE_PRIVATE)
