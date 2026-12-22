@@ -40,6 +40,10 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         super.onListenerConnected()
         cuadre.prefs.setListenerConnected(true)
         cuadre.alerts.clearListenerLost()
+        // Payments that arrived while we were unbound (process killed, access toggled) are still
+        // in the shade: read them now. Same postTime as before, so ones already stored dedupe.
+        val active = try { activeNotifications } catch (_: SecurityException) { null }
+        active?.forEach(::onNotificationPosted)
     }
 
     override fun onListenerDisconnected() {
