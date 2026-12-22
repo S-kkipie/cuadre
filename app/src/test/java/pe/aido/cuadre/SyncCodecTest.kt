@@ -90,4 +90,29 @@ class SyncCodecTest {
         assertEquals("1.0.1", latest.versionName)
         assertEquals("https://cuadre.aido.lat/descargar", latest.url)
     }
+
+    @Test
+    fun `entitlement reads the backend answer and ignores unknown fields`() {
+        val e = SyncCodec.parseEntitlement(
+            """{"response":{"pro":true,"until":1790000000000,"source":"trial","trialAvailable":false,"cardRenews":true,"extra":{"a":1}},"code":"OK","status":200}""",
+        )
+        assertEquals(1790000000000L, e.untilMillis)
+        assertEquals("trial", e.source)
+        assertEquals(false, e.trialAvailable)
+    }
+
+    @Test
+    fun `entitlement with null until and source is free`() {
+        val e = SyncCodec.parseEntitlement("""{"response":{"pro":false,"until":null,"source":null,"trialAvailable":true}}""")
+        assertNull(e.untilMillis)
+        assertNull(e.source)
+        assertEquals(true, e.trialAvailable)
+    }
+
+    @Test
+    fun `play verify body names the product`() {
+        val o = JSONObject(SyncCodec.verifyPlayBody("tok"))
+        assertEquals("tok", o.getString("purchaseToken"))
+        assertEquals("cuadre_pro", o.getString("productId"))
+    }
 }

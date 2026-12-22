@@ -1,6 +1,7 @@
 package pe.aido.cuadre.sync
 
 import org.json.JSONObject
+import pe.aido.cuadre.account.Entitlement
 import pe.aido.cuadre.core.VerificationEngine.ConfirmedPayment
 import pe.aido.cuadre.domain.PaymentDirection
 import pe.aido.cuadre.domain.PaymentEvent
@@ -58,6 +59,19 @@ object SyncCodec {
         val o = JSONObject(json)
         val user = o.getJSONObject("user")
         return Session(o.getString("token"), user.optString("name"), user.getString("email"))
+    }
+
+    fun verifyPlayBody(purchaseToken: String): String =
+        JSONObject().put("purchaseToken", purchaseToken).put("productId", "cuadre_pro").toString()
+
+    /** `{ response: { pro, until (epoch ms | null), source, trialAvailable, ... } }`; unknown fields are ignored. */
+    fun parseEntitlement(json: String): Entitlement {
+        val r = JSONObject(json).getJSONObject("response")
+        return Entitlement(
+            untilMillis = if (r.isNull("until")) null else r.getLong("until"),
+            source = r.optNullable("source"),
+            trialAvailable = r.optBoolean("trialAvailable", false),
+        )
     }
 
     /** Better Auth error code (e.g. INVALID_EMAIL_OR_PASSWORD) from an error body, or null. */

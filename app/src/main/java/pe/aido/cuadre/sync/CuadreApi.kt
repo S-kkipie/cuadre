@@ -1,6 +1,7 @@
 package pe.aido.cuadre.sync
 
 import pe.aido.cuadre.BuildConfig
+import pe.aido.cuadre.account.Entitlement
 import pe.aido.cuadre.core.VerificationEngine.ConfirmedPayment
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -60,6 +61,19 @@ class CuadreApi(private val baseUrl: String = BuildConfig.CUADRE_API_URL) {
     /** Signed-in owner links this phone to their store, no code. 404 = no store yet: ask its name. */
     fun linkOwnDevice(session: String, deviceName: String, storeName: String?): Result<SyncCodec.Paired> =
         call("POST", "/stores/mine/devices", session, SyncCodec.linkOwnBody(deviceName, storeName)) { SyncCodec.parsePaired(it) }
+
+    // --- Pro plan ---
+
+    fun entitlement(session: String): Result<Entitlement> =
+        call("GET", "/me/entitlement", session, "") { SyncCodec.parseEntitlement(it) }
+
+    /** 409 = the free trial was already used. */
+    fun startTrial(session: String): Result<Entitlement> =
+        call("POST", "/me/trial", session, "{}") { SyncCodec.parseEntitlement(it) }
+
+    /** 400 play_purchase_inactive|play_product_mismatch|play_purchase_invalid, 409 play_purchase_taken, 503 billing_unconfigured. */
+    fun verifyPlay(session: String, purchaseToken: String): Result<Entitlement> =
+        call("POST", "/billing/play/verify", session, SyncCodec.verifyPlayBody(purchaseToken)) { SyncCodec.parseEntitlement(it) }
 
     private fun <T> call(method: String, path: String, bearer: String?, body: String, parse: (String) -> T): Result<T> {
         if (!configured) return Result.Failed("CUADRE_API_URL not set")

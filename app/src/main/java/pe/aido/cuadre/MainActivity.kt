@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val prefs = cuadre.prefs
+        lifecycleScope.launch { cuadre.refreshEntitlement() }
         lifecycleScope.launch { prefs.tillMode.collect(::applyTillMode) }
         // In Modo manejo the app stays on screen past midnight: roll "Hoy" over to the new day.
         lifecycleScope.launch {
@@ -238,7 +239,9 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
     val all by remember { app.repository.observeAll() }.collectAsState(initial = emptyList())
     val pending by app.alerts.pending.collectAsState()
     val announced by app.prefs.announced.collectAsState()
-    val isPro = false // Task A2 provides the real plan
+    val entitlement by app.entitlement.collectAsState()
+    val session by app.account.session.collectAsState()
+    val isPro = session != null && entitlement.isPro(System.currentTimeMillis())
     val quotaHint = !isPro && announced.on(Instant.ofEpochMilli(dayStart).atZone(ZoneId.systemDefault()).toLocalDate()) >= AnnounceQuota.FREE_DAILY
 
 

@@ -3,7 +3,18 @@ package pe.aido.cuadre
 import android.app.Application
 import android.content.Context
 import androidx.room.Room
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import pe.aido.cuadre.account.Account
+import pe.aido.cuadre.account.Entitlement
+import pe.aido.cuadre.account.EntitlementState
+import pe.aido.cuadre.account.PrefsEntitlementStorage
+import pe.aido.cuadre.sync.CuadreApi
 import pe.aido.cuadre.alerts.PaymentAlerts
 import pe.aido.cuadre.alerts.PaymentVoice
 import pe.aido.cuadre.data.Prefs
@@ -35,11 +46,15 @@ class CuadreApp : Application() {
     }
     val repository: PaymentRepository by lazy { PaymentRepository(database.paymentDao()) }
     val prefs: Prefs by lazy { Prefs(this) }
-    val alerts: PaymentAlerts by lazy { PaymentAlerts(this, prefs, PaymentVoice(this)) }
+    val alerts: PaymentAlerts by lazy { PaymentAlerts(this, prefs, PaymentVoice(this), isPro = { isPro(System.currentTimeMillis()) }) }
 
     override fun onCreate() {
         super.onCreate()
         alerts.createChannel()
+        // Signing out (or a dead session) drops back to Gratis and forgets the cached plan.
+        appScope.launch { account.session.collect { if (it == null) entitlementState.reset() } }
+        // A sign-in after launch brings its plan (the launch itself is refreshed by MainActivity).
+        appScope.launch { account.session.drop(1).collect { if (it != null) refreshEntitlement() } }
         // Installs from before the first-screen choice: infer the mode they were already using.
         if (prefs.mode.value == null) {
             when {
@@ -54,6 +69,23 @@ class CuadreApp : Application() {
 
     val storeLink: StoreLink by lazy { StoreLink(this) }
     val account: Account by lazy { Account(this) }
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val entitlementState: EntitlementState by lazy { EntitlementState(PrefsEntitlementStorage(this)) }
+
+    /** The account's plan; [Entitlement.FREE] without a session. Cached for offline use. */
+    val entitlement: StateFlow<Entitlement> get() = entitlementState.current
+
+    fun isPro(now: Long): Boolean = account.session.value != null && entitlement.value.isPro(now)
+
+    /** Asks the server for the plan. No session → Gratis; a network error keeps the cached plan. */
+    suspend fun refreshEntitlement() {
+        val token = account.session.value?.token ?: return entitlementState.reset()
+        entitlementState.apply(withContext(Dispatchers.IO) { CuadreApi().entitlement(token) })
+    }
+
+    /** Stores a plan the server just returned (trial started, purchase verified). */
+    fun applyEntitlement(result: CuadreApi.Result<Entitlement>) = entitlementState.apply(result)
 
     /** Store a parsed event and, if the core confirms it as a new payment, announce and share it. */
     suspend fun capture(event: PaymentEvent): ConfirmedPayment? =
