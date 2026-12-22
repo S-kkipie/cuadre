@@ -129,14 +129,16 @@ fun TodayScreen(
                 Spacer(Modifier.height(4.dp))
                 // A new payment rolls in: old value exits up, new one rises in.
                 AnimatedContent(
-                    targetState = e.amount,
+                    targetState = latest,
+                    // Keyed on the payment, so two equal fares in a row still roll in.
+                    contentKey = { it.id },
                     transitionSpec = {
                         (slideInVertically(tween(320, easing = EaseOutStrong)) { it / 2 } + fadeIn(tween(220)))
                             .togetherWith(slideOutVertically(tween(200, easing = EaseOutStrong)) { -it / 2 } + fadeOut(tween(150)))
                             .using(SizeTransform(clip = true))
                     },
                     label = "latest",
-                ) { amount -> Amount(amount, t.amountHero, c.ink) }
+                ) { p -> Amount(p.event.amount, t.amountHero, c.ink) }
                 Spacer(Modifier.height(8.dp))
                 val payer = e.counterparty?.let { displayName(it) } ?: "Pagador no visible"
                 val detail = listOfNotNull(payer, e.wallet.shortName, e.postedAtMillis.hhmm(), e.securityCode?.let { "cód. $it" })
