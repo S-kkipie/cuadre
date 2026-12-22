@@ -3,6 +3,8 @@ package pe.aido.cuadre.data
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import pe.aido.cuadre.core.AnnounceQuota.Counter
+import java.time.LocalDate
 
 /** How this phone uses Cuadre, picked on the first screen. */
 enum class UseMode {
@@ -54,6 +56,21 @@ class Prefs(context: Context) {
     fun setVoice(on: Boolean) = put(KEY_VOICE, on, _voice)
     fun setListenerConnected(on: Boolean) = put(KEY_LISTENER_CONNECTED, on, _listenerConnected)
 
+    private val _announced = MutableStateFlow(Counter(sp.getString(KEY_ANNOUNCED_DAY, null), sp.getInt(KEY_ANNOUNCED_COUNT, 0)))
+
+    /** Announcements made so far, with the day they belong to. Observe it to refresh the quota hint. */
+    val announced: StateFlow<Counter> = _announced
+
+    fun announcedToday(today: LocalDate): Int = _announced.value.on(today)
+
+    /** Counts one announcement on [today]; the count starts over when the day changed. */
+    @Synchronized
+    fun countAnnouncement(today: LocalDate) {
+        val next = _announced.value.counted(today)
+        sp.edit().putString(KEY_ANNOUNCED_DAY, next.day).putInt(KEY_ANNOUNCED_COUNT, next.count).apply()
+        _announced.value = next
+    }
+
     private fun put(key: String, value: Boolean, flow: MutableStateFlow<Boolean>) {
         sp.edit().putBoolean(key, value).apply()
         flow.value = value
@@ -65,5 +82,7 @@ class Prefs(context: Context) {
         const val KEY_VOICE = "voice"
         const val KEY_LISTENER_CONNECTED = "listener_connected"
         const val KEY_MODE = "use_mode"
+        const val KEY_ANNOUNCED_DAY = "announced_day"
+        const val KEY_ANNOUNCED_COUNT = "announced_count"
     }
 }

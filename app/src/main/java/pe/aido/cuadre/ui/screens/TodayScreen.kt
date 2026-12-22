@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import pe.aido.cuadre.core.AnnounceQuota
 import pe.aido.cuadre.core.VerificationEngine
 import pe.aido.cuadre.core.VerificationEngine.ConfirmedPayment
 import pe.aido.cuadre.domain.Wallet
@@ -63,9 +64,11 @@ fun TodayScreen(
     listening: Boolean,
     setupIssues: Int,
     tillMode: Boolean,
+    quotaHint: Boolean,
     onTillModeChange: (Boolean) -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenPro: () -> Unit = {},
     onPaymentTap: (ConfirmedPayment) -> Unit,
     onRestore: (ConfirmedPayment) -> Unit,
     debugAction: (@Composable () -> Unit)? = null,
@@ -115,6 +118,23 @@ fun TodayScreen(
                 )
                 Text("Arreglar", style = t.body.copy(fontWeight = FontWeight.SemiBold), color = c.stale)
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = c.stale)
+            }
+        }
+
+        // Free plan, quota used up: a quiet line, not a banner.
+        if (quotaHint) item {
+            Spacer(Modifier.height(20.dp))
+            Row(
+                Modifier.fillMaxWidth().pressable(onClick = onOpenPro).padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Anunciamos tus primeros ${AnnounceQuota.FREE_DAILY} cobros de hoy. Anuncia todos con Pro",
+                    style = t.secondary,
+                    color = c.inkMuted,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = c.inkMuted)
             }
         }
 

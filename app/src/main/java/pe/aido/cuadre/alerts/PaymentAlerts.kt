@@ -14,12 +14,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import pe.aido.cuadre.MainActivity
 import pe.aido.cuadre.R
+import pe.aido.cuadre.core.AnnounceQuota
 import pe.aido.cuadre.core.ConfirmationPolicy
 import pe.aido.cuadre.core.VerificationEngine.ConfirmedPayment
 import pe.aido.cuadre.core.displayName
 import pe.aido.cuadre.core.shortName
 import pe.aido.cuadre.data.Prefs
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -31,12 +33,13 @@ import java.util.Locale
  *
  * App visible and driving mode on: queue it for the full-screen confirmation.
  * Otherwise: high-importance notification with Cuadre's own sound; tapping opens the app.
- * Stale payments (late recovery) always get a silent notification instead.
+ * Stale payments (late recovery), and fresh ones past the free daily quota, get a silent notification.
  */
 class PaymentAlerts(
     private val context: Context,
     private val prefs: Prefs,
     private val voice: PaymentVoice,
+    private val isPro: () -> Boolean = { false },
 ) {
 
     private val _pending = MutableStateFlow<List<ConfirmedPayment>>(emptyList())
@@ -53,16 +56,22 @@ class PaymentAlerts(
     fun onScreenStarted() { visibleScreens.incrementAndGet() }
     fun onScreenStopped() { visibleScreens.updateAndGet { (it - 1).coerceAtLeast(0) } }
 
+    @Synchronized
     fun announce(payment: ConfirmedPayment) {
         val e = payment.event
         val fresh = ConfirmationPolicy.isFresh(e.postedAtMillis, System.currentTimeMillis())
-        when (AlertRoute.of(uiVisible, prefs.tillMode.value, fresh)) {
+        val today = LocalDate.now(ZoneId.systemDefault())
+        val overQuota = !AnnounceQuota.mayAnnounce(isPro(), prefs.announcedToday(today))
+        val route = AlertRoute.of(uiVisible, prefs.tillMode.value, fresh, overQuota)
+        when (route) {
             AlertRoute.FULL_SCREEN -> _pending.update { it + payment }
             AlertRoute.NOTIFICATION -> postNotification(payment, silent = false)
             AlertRoute.SILENT_NOTIFICATION -> postNotification(payment, silent = true)
         }
-        // Speak only fresh payments: a late, batch-delivered one must not sound like "just now".
-        if (prefs.voice.value && fresh) {
+        // Only what is really announced counts toward the daily quota; silent ones don't.
+        if (route != AlertRoute.SILENT_NOTIFICATION) prefs.countAnnouncement(today)
+        // Speak only fresh payments within the quota: a late, batch-delivered one must not sound like "just now".
+        if (prefs.voice.value && fresh && !overQuota) {
             voice.say(VoicePhrase.build(e.wallet.shortName, e.amount, e.counterparty?.let(::displayName), e.securityCode))
         }
     }

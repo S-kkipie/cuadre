@@ -42,6 +42,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import pe.aido.cuadre.core.AnnounceQuota
 import pe.aido.cuadre.core.BusinessDay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -73,6 +74,7 @@ import pe.aido.cuadre.ui.screens.TodayScreen
 import pe.aido.cuadre.ui.theme.Cuadre
 import pe.aido.cuadre.ui.theme.CuadreTheme
 import java.io.File
+import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -235,6 +237,9 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
     val today by remember(dayStart) { app.repository.observeBetween(dayStart, dayEnd) }.collectAsState(initial = emptyList())
     val all by remember { app.repository.observeAll() }.collectAsState(initial = emptyList())
     val pending by app.alerts.pending.collectAsState()
+    val announced by app.prefs.announced.collectAsState()
+    val isPro = false // Task A2 provides the real plan
+    val quotaHint = !isPro && announced.on(Instant.ofEpochMilli(dayStart).atZone(ZoneId.systemDefault()).toLocalDate()) >= AnnounceQuota.FREE_DAILY
 
 
     Box(Modifier.fillMaxSize().background(Cuadre.colors.paper)) {
@@ -275,6 +280,7 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
                             listening = setup.listenerEnabled && listenerConnected,
                             setupIssues = setup.issues,
                             tillMode = tillMode,
+                            quotaHint = quotaHint,
                             onTillModeChange = app.prefs::setTillMode,
                             onOpenHistory = { tab = Tab.Historial },
                             onOpenSettings = { tab = Tab.Ajustes },
