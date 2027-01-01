@@ -15,8 +15,8 @@ android {
         applicationId = "pe.aido.cuadre"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.2.2"
+        versionCode = 7
+        versionName = "1.2.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // cuadre-backend base URL (e.g. https://cuadre-backend.vercel.app). Empty = sharing off.
         val apiUrl = (project.findProperty("cuadreApiUrl") as String?).orEmpty()

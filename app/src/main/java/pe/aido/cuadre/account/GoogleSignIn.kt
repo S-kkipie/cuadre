@@ -36,7 +36,8 @@ object GoogleSignIn {
             }
         } catch (_: GetCredentialCancellationException) {
             Result.Cancelled
-        } catch (_: GetCredentialException) {
+        } catch (e: GetCredentialException) {
+            android.util.Log.w("CuadreGoogle", "getCredential failed: ${e.type}", e)
             Result.Error("No se pudo entrar con Google. Prueba con tu correo.")
         }
     }

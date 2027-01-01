@@ -109,16 +109,8 @@ fun LoginScreen(
     // The sheet and the sign-in it triggers: the form must not submit a second sign-in meanwhile.
     var savedBusy by remember { mutableStateOf(false) }
     val locked = busy != null || savedBusy
-    LaunchedEffect(Unit) {
-        if (savedAsked) return@LaunchedEffect
-        savedAsked = true
-        savedBusy = true
-        try {
-            error = onSaved()
-        } finally {
-            savedBusy = false
-        }
-    }
+    // No automatic saved-login sheet on open: on Samsung phones it can hang invisibly and lock the
+    // form (and "Continuar con Google") until the app is killed. Autofill still fills the fields.
     LaunchedEffect(forgotRun) {
         if (forgotRun == 0) return@LaunchedEffect
         busy = "forgot"
