@@ -56,6 +56,17 @@ class Prefs(context: Context) {
     fun setVoice(on: Boolean) = put(KEY_VOICE, on, _voice)
     fun setListenerConnected(on: Boolean) = put(KEY_LISTENER_CONNECTED, on, _listenerConnected)
 
+    private val _dailyGoal = MutableStateFlow(sp.getLong(KEY_DAILY_GOAL, 0L))
+
+    /** Daily income goal in cents; 0 = no goal. */
+    val dailyGoalCents: StateFlow<Long> = _dailyGoal
+
+    fun setDailyGoalCents(cents: Long) {
+        val v = cents.coerceAtLeast(0L)
+        sp.edit().putLong(KEY_DAILY_GOAL, v).apply()
+        _dailyGoal.value = v
+    }
+
     private val _announced = MutableStateFlow(Counter(sp.getString(KEY_ANNOUNCED_DAY, null), sp.getInt(KEY_ANNOUNCED_COUNT, 0)))
 
     /** Announcements made so far, with the day they belong to. Observe it to refresh the quota hint. */
@@ -84,5 +95,6 @@ class Prefs(context: Context) {
         const val KEY_MODE = "use_mode"
         const val KEY_ANNOUNCED_DAY = "announced_day"
         const val KEY_ANNOUNCED_COUNT = "announced_count"
+        const val KEY_DAILY_GOAL = "daily_goal_cents"
     }
 }
