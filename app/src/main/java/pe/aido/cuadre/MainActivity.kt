@@ -297,6 +297,9 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
                 onOpenPrivacy = { privacyOpen = true },
                 accountEmail = session?.email,
                 proStatus = ProStatus.label(entitlement, System.currentTimeMillis()),
+                isPro = entitlement.isPro(System.currentTimeMillis()),
+                goalCents = goalCents,
+                onOpenGoal = { goalOpen = true },
                 onOpenPro = { proOpen = true },
                 onSignIn = { loginOpen = true },
                 onSignOut = {

@@ -1,5 +1,14 @@
 package pe.aido.cuadre.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import pe.aido.cuadre.ui.soles
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -63,6 +72,9 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     /** Deletes the account on the server. Error text, or null when done. */
     onDeleteAccount: suspend () -> String?,
+    isPro: Boolean = false,
+    goalCents: Long = 0,
+    onOpenGoal: () -> Unit = {},
 ) {
     val c = Cuadre.colors
     val t = Cuadre.type
@@ -71,6 +83,8 @@ fun SettingsScreen(
     var deleteRun by remember { mutableIntStateOf(0) }
     var deleteBusy by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
+    var accountOpen by remember { mutableStateOf(false) }
+    var guide by remember { mutableStateOf<FixTarget?>(null) }
     LaunchedEffect(deleteRun) {
         if (deleteRun == 0) return@LaunchedEffect
         deleteBusy = true
@@ -86,48 +100,56 @@ fun SettingsScreen(
     ) {
         Spacer(Modifier.height(32.dp))
         Text("Ajustes", style = t.title, color = c.ink)
-        // --- Pro ------------------------------------------------------------------------------
+        // --- Account and plan: who you are and what you pay for, first ---------------------
         Spacer(Modifier.height(16.dp))
-        Hairline()
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(role = Role.Button, onClick = onOpenPro)
-                .padding(vertical = 16.dp),
+                .clip(RoundedCornerShape(16.dp))
+                .border(1.dp, c.hairline, RoundedCornerShape(16.dp))
+                .background(c.surface)
+                .clickable(role = Role.Button, onClick = { if (accountEmail == null) onSignIn() else accountOpen = true })
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) {
+                Text((accountEmail?.firstOrNull() ?: '?').uppercaseChar().toString(), style = t.rowTitle, color = c.onPrimary)
+            }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Cuadre Pro", style = t.rowTitle, color = c.ink)
-                Spacer(Modifier.height(4.dp))
-                Text(proStatus, style = t.secondary, color = c.inkMuted)
+                Text(accountEmail ?: "Entrar a tu cuenta", style = t.rowTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (accountEmail == null) "Solo la necesitas para Pro · $proStatus" else proStatus,
+                    style = t.secondary,
+                    color = if (isPro) c.paid else c.inkMuted,
+                )
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = c.inkMuted)
         }
-        Hairline()
-
-
-        // --- How payments are announced -------------------------------------------------------
-        Section("Avisos de pago")
-        Hairline()
-        ListRow("Anunciar con voz", secondary = "Dice el monto, quién pagó y el código") {
-            CuadreSwitch(voiceOn, onVoiceChange)
+        if (!isPro) {
+            Spacer(Modifier.height(8.dp))
+            TextLink("Ver Cuadre Pro", onOpenPro)
         }
-        Hairline()
-        ListRow("Escuchar cómo suena") {
-            OutlineButton("Probar", onTestVoice)
-        }
-        Hairline()
 
-        // --- What keeps capture working -------------------------------------------------------
+        // --- What keeps capture working, with a count so progress is visible -------------------
+        val checks = 2 + maxOf(1, state.battery.size)
+        val ok = listOf(state.listenerEnabled, state.notificationsEnabled).count { it } +
+            (if (state.restricted.isEmpty()) maxOf(1, state.battery.size) else state.battery.size - state.restricted.size)
         Section("Para no perder pagos")
+        Text(
+            if (ok == checks) "Todo listo" else "$ok de $checks listos",
+            style = t.secondary,
+            color = if (ok == checks) c.paid else c.stale,
+        )
+        Spacer(Modifier.height(8.dp))
         Hairline()
         Requirement(
-            "Acceso a notificaciones",
+            "Leer avisos de Yape y Plin",
             ok = state.listenerEnabled,
             why = "Sin esto Cuadre no ve los pagos",
-            action = "Permitir",
-            onAction = onOpenListenerSettings,
+            action = "Arreglar",
+            onAction = { guide = FixTarget.Listener },
         )
         Hairline()
         Requirement(
@@ -148,9 +170,29 @@ fun SettingsScreen(
                     ok = false,
                     why = "Puede retrasar los avisos de pago",
                     action = "Arreglar",
-                    onAction = { onFixBattery(app.packageName) },
+                    onAction = { guide = FixTarget.Battery(app.packageName, app.label) },
                 )
             }
+        }
+        Hairline()
+
+        // --- Daily goal ------------------------------------------------------------------------
+        Section("Tu día")
+        Hairline()
+        ListRow("Meta diaria", secondary = "La ves en Hoy y en el historial", onClick = onOpenGoal) {
+            Text(if (goalCents > 0) soles(goalCents / 100.0) else "Sin meta", style = t.body, color = if (goalCents > 0) c.ink else c.inkMuted)
+        }
+        Hairline()
+
+        // --- How payments are announced -------------------------------------------------------
+        Section("Avisos de pago")
+        Hairline()
+        ListRow("Anunciar con voz", secondary = "Dice el monto, quién pagó y el código") {
+            CuadreSwitch(voiceOn, onVoiceChange)
+        }
+        Hairline()
+        ListRow("Escuchar cómo suena") {
+            OutlineButton("Probar", onTestVoice)
         }
         Hairline()
 
@@ -173,35 +215,42 @@ fun SettingsScreen(
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = c.inkMuted)
         }
         Hairline()
-
-        // --- Optional account ---------------------------------------------------------------
-        Section("Cuenta")
-        if (accountEmail == null) {
-            Hairline()
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clickable(role = Role.Button, onClick = onSignIn)
-                    .padding(vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Entrar o crear cuenta", style = t.rowTitle, color = c.ink)
-                    Spacer(Modifier.height(4.dp))
-                    Text("Solo la necesitas para Pro", style = t.secondary, color = c.inkMuted)
-                }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = c.inkMuted)
-            }
-            Hairline()
-        } else {
-            Text(accountEmail, style = t.rowTitle, color = c.ink)
-            Spacer(Modifier.height(16.dp))
-            OutlineButton("Cerrar sesión", { signingOut = true }, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-            TextLink("Eliminar mi cuenta", { deleting = true; deleteError = null }, muted = true)
-        }
         Spacer(Modifier.height(32.dp))
+    }
+
+    guide?.let { g ->
+        val done = when (g) {
+            FixTarget.Listener -> state.listenerEnabled
+            is FixTarget.Battery -> state.restricted.none { it.packageName == g.packageName }
+        }
+        FixGuideSheet(
+            g,
+            done = done,
+            onOpenSettings = { if (g is FixTarget.Battery) onFixBattery(g.packageName) else onOpenListenerSettings() },
+            onClose = { guide = null },
+        )
+    }
+
+    if (accountOpen && accountEmail != null) {
+        AlertDialog(
+            onDismissRequest = { accountOpen = false },
+            containerColor = c.surface,
+            title = { Text("Tu cuenta", style = t.section, color = c.ink) },
+            text = {
+                Column {
+                    Text(accountEmail, style = t.rowTitle, color = c.ink)
+                    Spacer(Modifier.height(4.dp))
+                    Text(proStatus, style = t.body, color = if (isPro) c.paid else c.inkMuted)
+                    Spacer(Modifier.height(16.dp))
+                    OutlineButton(if (isPro) "Ver mi plan" else "Ver Cuadre Pro", { accountOpen = false; onOpenPro() }, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    OutlineButton("Cerrar sesión", { accountOpen = false; signingOut = true }, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(12.dp))
+                    TextLink("Eliminar mi cuenta", { accountOpen = false; deleting = true; deleteError = null }, muted = true)
+                }
+            },
+            confirmButton = { TextButton(onClick = { accountOpen = false }) { Text("Cerrar", color = c.primary) } },
+        )
     }
 
     if (signingOut) {
