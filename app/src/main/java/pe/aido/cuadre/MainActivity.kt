@@ -67,6 +67,7 @@ import pe.aido.cuadre.account.ProMessage
 import pe.aido.cuadre.account.ProStatus
 import pe.aido.cuadre.billing.BillingRules
 import pe.aido.cuadre.billing.Offer
+import pe.aido.cuadre.ui.screens.GoalDialog
 import pe.aido.cuadre.ui.screens.ProScreen
 import pe.aido.cuadre.ui.screens.LoginScreen
 import androidx.activity.compose.BackHandler
@@ -247,6 +248,8 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
     var excluding by remember { mutableStateOf<ConfirmedPayment?>(null) }
     var loginOpen by rememberSaveable { mutableStateOf(false) }
     var proOpen by rememberSaveable { mutableStateOf(false) }
+    var goalOpen by rememberSaveable { mutableStateOf(false) }
+    val goalCents by app.prefs.dailyGoalCents.collectAsState()
     // The driver tapped "Probar 7 días gratis" without an account: start it once they're in.
     var trialPending by rememberSaveable { mutableStateOf(false) }
     // Same for a plan they tapped: its base plan id, bought once they're in.
@@ -346,6 +349,8 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
                             onOpenHistory = { tab = Tab.Historial },
                             onOpenSettings = { tab = Tab.Ajustes },
                             onOpenPro = { proOpen = true },
+                            goalCents = goalCents,
+                            onOpenGoal = { goalOpen = true },
                             onPaymentTap = { excluding = it },
                             onRestore = { p -> scope.launch { app.repository.restore(p.id) } },
                             debugAction = if (BuildConfig.DEBUG) {
@@ -358,6 +363,7 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
                             onExportMonth = actions.exportMonth,
                             onPaymentTap = { excluding = it },
                             onRestore = { p -> scope.launch { app.repository.restore(p.id) } },
+                            goalCents = goalCents,
                         )
                         Tab.Ajustes -> settingsScreen()
                     }
@@ -384,6 +390,8 @@ private fun App(setup: SetupState, dayStart: Long, actions: Actions) {
 
 
         if (privacyOpen) PrivacyDialog(null) { privacyOpen = false }
+
+        if (goalOpen) GoalDialog(goalCents, onSave = { app.prefs.setDailyGoalCents(it); goalOpen = false }, onDismiss = { goalOpen = false })
     }
 }
 

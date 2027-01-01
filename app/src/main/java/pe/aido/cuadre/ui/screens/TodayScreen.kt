@@ -46,6 +46,9 @@ import pe.aido.cuadre.ui.components.TextLink
 import pe.aido.cuadre.ui.components.FieldShape
 import pe.aido.cuadre.ui.components.pressable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.Icons
@@ -69,6 +72,9 @@ fun TodayScreen(
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPro: () -> Unit = {},
+    /** Daily goal in cents (0 = none) and the editor that sets it. */
+    goalCents: Long = 0,
+    onOpenGoal: () -> Unit = {},
     onPaymentTap: (ConfirmedPayment) -> Unit,
     onRestore: (ConfirmedPayment) -> Unit,
     debugAction: (@Composable () -> Unit)? = null,
@@ -139,52 +145,93 @@ fun TodayScreen(
         }
 
         item {
-            Spacer(Modifier.height(32.dp))
-            val latest = latestCounted(payments)
-            if (latest == null) {
-                Text("Esperando tu primer cobro de hoy", style = t.section, color = c.inkMuted)
-            } else {
-                val e = latest.event
-                Text("Último cobro", style = t.secondary, color = c.inkMuted)
-                Spacer(Modifier.height(4.dp))
-                // A new payment rolls in: old value exits up, new one rises in.
-                AnimatedContent(
-                    targetState = latest,
-                    // Keyed on the payment, so two equal fares in a row still roll in.
-                    contentKey = { it.id },
-                    transitionSpec = {
-                        (slideInVertically(tween(320, easing = EaseOutStrong)) { it / 2 } + fadeIn(tween(220)))
-                            .togetherWith(slideOutVertically(tween(200, easing = EaseOutStrong)) { -it / 2 } + fadeOut(tween(150)))
-                            .using(SizeTransform(clip = true))
-                    },
-                    label = "latest",
-                ) { p -> Amount(p.event.amount, t.amountHero, c.ink) }
-                Spacer(Modifier.height(8.dp))
-                val payer = e.counterparty?.let { displayName(it) } ?: "Pagador no visible"
-                val detail = listOfNotNull(payer, e.wallet.shortName, e.postedAtMillis.hhmm(), e.securityCode?.let { "cód. $it" })
-                    .joinToString(" · ")
-                Text(detail, style = t.rowTitle, color = c.ink)
-            }
             Spacer(Modifier.height(24.dp))
-            Hairline()
-            Spacer(Modifier.height(16.dp))
-            val counted = payments.count { it.excluded == null }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("Hoy", style = t.secondary, color = c.inkMuted)
-                Spacer(Modifier.width(12.dp))
-                Amount(VerificationEngine.total(payments), t.section.copy(fontSize = 22.sp, lineHeight = 28.sp), c.ink)
-                Text(
-                    " · " + if (counted == 1) "1 cobro" else "$counted cobros",
-                    style = t.secondary,
-                    color = c.inkMuted,
-                )
+            val latest = latestCounted(payments)
+            // The last payment is the thing people check: big, on a dark card, readable from afar.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                    .background(c.ink)
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+            ) {
+                if (latest == null) {
+                    Text("Último cobro", style = t.secondary, color = c.onFloodMuted)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Esperando tu primer cobro de hoy", style = t.section, color = c.onFlood)
+                } else {
+                    val e = latest.event
+                    Text("Último cobro · ${e.postedAtMillis.hhmm()}", style = t.secondary, color = c.onFloodMuted)
+                    Spacer(Modifier.height(4.dp))
+                    // A new payment rolls in: old value exits up, new one rises in.
+                    AnimatedContent(
+                        targetState = latest,
+                        // Keyed on the payment, so two equal amounts in a row still roll in.
+                        contentKey = { it.id },
+                        transitionSpec = {
+                            (slideInVertically(tween(320, easing = EaseOutStrong)) { it / 2 } + fadeIn(tween(220)))
+                                .togetherWith(slideOutVertically(tween(200, easing = EaseOutStrong)) { -it / 2 } + fadeOut(tween(150)))
+                                .using(SizeTransform(clip = true))
+                        },
+                        label = "latest",
+                    ) { p -> Amount(p.event.amount, t.amountHero, c.onFlood) }
+                    Spacer(Modifier.height(6.dp))
+                    val payer = e.counterparty?.let { displayName(it) } ?: "Pagador no visible"
+                    Text(payer, style = t.rowTitle, color = c.onFlood)
+                    Text(
+                        listOfNotNull(e.wallet.shortName, e.securityCode?.let { "cód. $it" }).joinToString(" · "),
+                        style = t.secondary,
+                        color = c.onFloodMuted,
+                    )
+                }
             }
-            Spacer(Modifier.height(16.dp))
         }
 
         item {
-            Hairline()
-            ListRow("Modo manejo", secondary = "Pantalla encendida y aviso en grande") {
+            Spacer(Modifier.height(12.dp))
+            val total = VerificationEngine.total(payments)
+            val counted = payments.count { it.excluded == null }
+            val cobros = if (counted == 1) "1 cobro" else "$counted cobros"
+            val progress = pe.aido.cuadre.core.DailyGoal.progress(total, goalCents)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                    .border(1.dp, c.hairline, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                    .background(c.surface)
+                    .pressable(onClick = onOpenGoal)
+                    .padding(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(if (progress == null) "Hoy" else "Meta de hoy", style = t.secondary, color = c.inkMuted, modifier = Modifier.weight(1f))
+                    Amount(total, t.section.copy(fontSize = 24.sp, lineHeight = 28.sp), c.ink)
+                    if (progress != null) Text("  de ${pe.aido.cuadre.ui.plainAmount(progress.goal)}", style = t.secondary, color = c.inkMuted)
+                }
+                if (progress != null) {
+                    Spacer(Modifier.height(12.dp))
+                    val shown by androidx.compose.animation.core.animateFloatAsState(progress.fraction, tween(600, easing = EaseOutStrong), label = "goal")
+                    Box(Modifier.fillMaxWidth().height(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.hairline)) {
+                        Box(Modifier.fillMaxWidth(shown).height(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (progress.reached) c.paid else c.primary))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (progress.reached) "¡Meta cumplida! · $cobros" else "Te faltan ${pe.aido.cuadre.ui.soles(progress.remaining)} · $cobros",
+                        style = t.secondary,
+                        color = if (progress.reached) c.paid else c.inkMuted,
+                    )
+                } else {
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("$cobros · Ponte una meta diaria", style = t.secondary, color = c.inkMuted, modifier = Modifier.weight(1f))
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = c.inkMuted)
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(8.dp))
+            ListRow("Pantalla de cobro", secondary = "La pantalla no se apaga y cada cobro sale en grande") {
                 CuadreSwitch(tillMode, onTillModeChange)
             }
             Hairline()
